@@ -7,6 +7,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public final class BadgeCatalog {
+	// 발급된 토큰의 tokenURI가 코드를 참조하므로 기존 코드는 삭제·변경·재사용하지 않는다.
 	private static final List<BadgeDefinition> ALL = List.of(
 		badge("FIRST_SUBMISSION", "첫 제출", "첫 번째 미션을 제출했어요.", BadgeTier.COMMON, 1, BadgeKind.EVENT),
 		badge("SUBMISSIONS_10", "제출 10회", "미션을 10회 제출했어요.", BadgeTier.COMMON, 10, BadgeKind.EVENT),

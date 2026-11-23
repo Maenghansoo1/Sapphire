@@ -16,6 +16,8 @@ class BadgeCatalogTests {
 			assertNotNull(badge.tier());
 			assertNotNull(badge.kind());
 			assertEquals(badge.code().toLowerCase(java.util.Locale.ROOT), badge.imageKey());
+			assertTrue(badge.imageKey().matches("[a-z0-9_]+"));
+			assertTrue((badge.code() + ".json").matches("[A-Z0-9_]+\\.json"));
 			assertEquals(badge, BadgeCatalog.byCode(badge.code()).orElseThrow());
 		}
 		assertEquals(13, codes.size());
