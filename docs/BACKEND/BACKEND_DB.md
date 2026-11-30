@@ -228,7 +228,7 @@ erDiagram
 - `COMMENTS.ai_detail` (V4) — `LONGTEXT`(JSON 검사), NULL 허용. 마스코트 댓글의 부가 정보(점수·추측 후보 등)이며 일반 댓글은 NULL.
 - `template_bandit_stats` (V6, TODO_2/D2) — 미션 틀(팔)별 Beta 통계 `alpha_real`·`beta_real`(실측), `alpha_syn`·`beta_syn`(합성 prior, 지금은 0), `n_missions`. `(scope, group_id, template)` UNIQUE. 전역 행은 `scope='GLOBAL'`, `group_id=0`(UNIQUE 가 NULL 을 여러 개 허용해서 0 센티넬) — 그룹을 알아볼 값 없는 합계라 그룹을 지워도 남긴다. 그룹 행(`scope='GROUP'`)은 FK 없이 그룹 삭제 시 서비스가 먼저 지운다.
 - `template_bandit_applied` (V6) — 보상을 이미 반영한 미션(`mission_id` PK, `missions.id` FK). 같은 미션을 두 번 반영하지 않게 한다. 그룹 삭제 시 미션보다 먼저 지운다.
-- `MISSIONS.template_policy`·`selection_prob` (V6, NULL 가능) — 틀을 고른 정책(`BANDIT`/`RANDOM`)과 그때의 선택 확률. 선택기 연결(D4)이 채운다.
+- `MISSIONS.template_policy`·`selection_prob` (V6, NULL 가능) — 틀을 고른 정책(`BANDIT`/`RANDOM`/`FORCED` — 틀을 직접 지정한 발행)과 그때의 선택 확률. 선택기 연결(D4)이 채우고 D4 이전 미션은 NULL. 정책 비교 리포트(D5)가 읽는다.
 - `SUBMISSIONS.media_url` — 이미지 파일 위치(음성은 2026-10-12 제거). 개발 환경은 로컬 경로 저장, 운영 환경은 S3 URL로 전환 예정. 파일이 없는 틀(글)에서는 NULL
 - `COMMENTS.image_url` — 첨부 이미지의 저장 키. API에는 공개 파일 URL을 내려준다. 이미지만 있는 댓글은 `content = ''`로 저장한다.
 - `REACTIONS` — `(submission_id, user_id, sticker_type)` 유니크 키로 같은 멤버의 같은 스티커 중복을 막는다. 서로 다른 스티커는 각각 누를 수 있다.
