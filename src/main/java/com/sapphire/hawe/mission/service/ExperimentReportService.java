@@ -152,13 +152,13 @@ public class ExperimentReportService {
         return days;
     }
 
-    private static Double round(Double value, int digits) {
+    static Double round(Double value, int digits) {
         if (value == null) return null;
         double scale = Math.pow(10, digits);
         return Math.round(value * scale) / scale;
     }
 
-    private static Interval round(Interval interval, int digits) {
+    static Interval round(Interval interval, int digits) {
         return interval == null ? null : new Interval(round(interval.low(), digits), round(interval.high(), digits));
     }
 
@@ -203,32 +203,32 @@ public class ExperimentReportService {
         return md.toString();
     }
 
-    private static void row(StringBuilder md, String name, Object ai, Object random) {
+    static void row(StringBuilder md, String name, Object ai, Object random) {
         md.append("| ").append(name).append(" | ").append(ai).append(" | ").append(random).append(" |\n");
     }
 
-    private static String percent(Double fraction) {
+    static String percent(Double fraction) {
         return fraction == null ? "-" : String.format(Locale.ROOT, "%.1f%%", fraction * 100);
     }
 
-    private static String percentRange(Interval interval) {
+    static String percentRange(Interval interval) {
         return interval == null ? "-" : String.format(Locale.ROOT, "%.1f~%.1f%%", interval.low() * 100, interval.high() * 100);
     }
 
-    private static String points(Double value) {
+    static String points(Double value) {
         return value == null ? "-" : String.format(Locale.ROOT, "%+.1f%%p", value);
     }
 
-    private static String range(Interval interval) {
+    static String range(Interval interval) {
         return interval == null ? "-" : String.format(Locale.ROOT, "%+.1f ~ %+.1f%%p", interval.low(), interval.high());
     }
 
-    private static String p(Double value) {
+    static String p(Double value) {
         if (value == null) return "-";
         return value < 0.001 ? "< 0.001" : String.format(Locale.ROOT, "%.3f", value);
     }
 
-    private static String number(Double value) {
+    static String number(Double value) {
         return value == null ? "-" : String.format(Locale.ROOT, "%.1f", value);
     }
 }
