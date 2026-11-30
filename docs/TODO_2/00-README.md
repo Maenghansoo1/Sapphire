@@ -14,22 +14,24 @@
 
 ## 단위 목록
 
+iOS 이식(A4·B6·C4)은 2026-11-30 `docs/TODO_4/`(iOS 이식 모음)로 옮겼다.
+
 | ID | 파일 | 내용 | 규모 | 선행 |
 |---|---|---|---|---|
 | A1 | `A1-realtime-core.md` | 연속 추론 상태 로직(디바운스·안정화·연속 판정), 순수 Kotlin | M | — |
 | A2 | `A2-android-live-guess-ui.md` | 그리는 중 추론 연동·말풍선·맞힘 연출 | M | A1 |
 | A3 | `A3-calibration-and-eval.md` | 임계 보정·수동 평가·범주 확장 판단 | S | A2 |
-| A4 | `A4-ios-port.md` | iOS(Core ML) 이식 | M | A2, Mac |
+| A4 | → `docs/TODO_4/` I1 로 옮김 | iOS(Core ML) 이식 | M | A2, Mac |
 | B1 | `B1-search-core-and-permissions.md` | 검색 API 코어(Nori 매칭) + **권한 필터** | M | — |
 | B2 | `B2-query-expansion-llm.md` | LLM 질의 확장·캐시·제한·폴백 | M | B1 |
 | B3 | `B3-android-search-screen.md` | Android 검색 화면 | M | B1 (B2 없이도 동작) |
 | B4 | `B4-eval-and-docs.md` | 적중률 평가표·문서 갱신 | S | B2, B3 |
 | B5 | `B5-embedding-stage2.md` | (선택) 임베딩 2단계 | L | B4 결과가 부족할 때만 |
-| B6 | `B6-ios-search-port.md` | iOS 검색 화면 이식 | M | B3, Mac |
+| B6 | → `docs/TODO_4/` I2 로 옮김 | iOS 검색 화면 이식 | M | B3, Mac |
 | C1 | `C1-precheck-exif-and-fit-impact.md` | EXIF 제거 확인, B10 점수 영향 측정 | S | — |
 | C2 | `C2-blur-engine.md` | 모자이크 엔진(순수 로직) | M | — |
 | C3 | `C3-android-detect-and-edit-ui.md` | ML Kit 검출 + 편집 UI | L | C1, C2 |
-| C4 | `C4-ios-port.md` | iOS(Vision) 이식 | L | C3, Mac |
+| C4 | → `docs/TODO_4/` I3 로 옮김 | iOS(Vision) 이식 | L | C3, Mac |
 | D1 | `D1-simulator-and-seed.md` | 시뮬레이터 + AI 합성 시드(전역 prior) | L | — |
 | D2 | `D2-schema-and-reward.md` | 스키마·보상 계산 | M | — |
 | D3 | `D3-apply-job.md` | 닫힌 미션 반영 잡·감쇠 | S | D2 (D1 의 prior 파일은 선택) |
