@@ -62,3 +62,14 @@ ml/bandit-sim/seed/raw/
 
 #old files
 frontend/
+
+### chain ###
+chain/node_modules/
+chain/cache/
+chain/artifacts/
+chain/typechain-types/
+chain/coverage/
+chain/coverage.json
+chain/ignition/deployments/chain-31337/
+chain/deployments/local.json
+chain/deployments/history/local-*.json
