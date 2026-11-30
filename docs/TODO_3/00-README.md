@@ -14,27 +14,27 @@
 
 ## 단위 목록
 
-iOS 업적 화면(A7)은 2026-11-30 `docs/TODO_4/`(iOS 이식 모음)로 옮겼다.
+앱 화면(A6 Android → `TODO_4/A1`, A7 iOS → `TODO_4/I4`)은 2026-11-30 `docs/TODO_4/`(앱 남은 작업 모음)로 옮겼다. 나머지(A1~A5, B1~B3, C1~C4, D1, D3)는 완료. D2 는 코드·문서·로컬 리허설까지 끝난 `(코드완료)` 이고, Base Sepolia 실제 배포·E2E 는 사용자 준비물(RPC 키·ops 키·faucet·공개 HTTPS)이 생기면 [`docs/INFRA/BADGE_ROLLOUT.md`](../INFRA/BADGE_ROLLOUT.md) §3 대로 수행한다. 앱 탐색기 버튼 확인은 `TODO_4/A1` 에 포함.
 
 | ID | 파일 | 내용 | 규모 | 선행 |
 |---|---|---|---|---|
-| A1 | `A1-schema-and-catalog.md` | `user_badges` 스키마, 업적 카탈로그(코드/설정), 도메인, 대표 배지 컬럼 | M | — |
-| A2 | `A2-event-evaluator.md` | 제출 이벤트 기반 판정(첫 제출·누적·얼리버드·전 틀) | M | A1 |
-| A3 | `A3-scheduled-evaluator.md` | 일/월 스케줄 판정(스트릭·개근·인기·기념일·찰떡) + 누락 보정 스윕 | M | A1 (A2 와 로직 공유) |
-| A4 | `A4-badge-api-and-notification.md` | `GET /api/me/badges`, `/api/badges/catalog`(진행도), `BADGE_EARNED` 알림, 대표 배지 설정 API·멤버 목록 노출 | M | A1, A2 |
-| A5 | `A5-backfill-job.md` | 기존 사용자 소급 발급 잡 | S | A2, A3 |
-| A6 | `A6-android-achievements-screen.md` | Android 업적 화면 + 대표 배지 선택·멤버 프로필 노출 | M | A4 |
+| A1 | `A1-schema-and-catalog(완료).md` | `user_badges` 스키마, 업적 카탈로그(코드/설정), 도메인, 대표 배지 컬럼 | M | — |
+| A2 | `A2-event-evaluator(완료).md` | 제출 이벤트 기반 판정(첫 제출·누적·얼리버드·전 틀) | M | A1 |
+| A3 | `A3-scheduled-evaluator(완료).md` | 일/월 스케줄 판정(스트릭·개근·인기·기념일·찰떡) + 누락 보정 스윕 | M | A1 (A2 와 로직 공유) |
+| A4 | `A4-badge-api-and-notification(완료).md` | `GET /api/me/badges`, `/api/badges/catalog`(진행도), `BADGE_EARNED` 알림, 대표 배지 설정 API·멤버 목록 노출 | M | A1, A2 |
+| A5 | `A5-backfill-job(완료).md` | 기존 사용자 소급 발급 잡 | S | A2, A3 |
+| A6 | → `docs/TODO_4/` A1 로 옮김 | Android 업적 화면 + 대표 배지 선택·멤버 프로필 노출 | M | A4 |
 | A7 | → `docs/TODO_4/` I4 로 옮김 | iOS 업적 화면 이식 | M | A6, Mac |
-| B1 | `B1-contract-and-tests.md` | 컨트랙트 + 단위 테스트(`chain/`) | M | 결정 1·7 |
-| B2 | `B2-deploy-scripts.md` | 로컬/테스트넷 배포 스크립트, `deployments/*.json` | S | B1 |
-| B3 | `B3-metadata-endpoint.md` | `tokenURI` 메타데이터·이미지 정적 서빙(서버) | S | A1 (카탈로그) |
-| C1 | `C1-chain-client.md` | `BadgeChainClient` 인터페이스 + 구현, Java 25 호환 확인 | M | B1 (ABI) |
-| C2 | `C2-wallet-and-accounts.md` | 사용자 익명 주소 할당(권장: 키를 보관하지 않는 무작위 주소), `user_chain_accounts` | M | C1 |
-| C3 | `C3-mint-outbox-worker.md` | outbox, 단일 발급 워커, 상태 전이, 재시작 안전 | L | A1, C1, C2 |
-| C4 | `C4-recovery-and-monitoring.md` | 영수증 재확인, 재시도 스케줄러, 잔액 모니터링, 장애 주입 테스트 | M | C3 |
-| D1 | `D1-withdrawal-burn.md` | 탈퇴 시 소각 + 매핑·배지 삭제 | M | C3 |
-| D2 | `D2-rollout-and-e2e.md` | 드라이런, 체인 ON 절차, 테스트넷 E2E, 앱 탐색기 링크 | M | C4, D1, A6 |
-| D3 | `D3-docs-notice-runbook.md` | 문서 갱신, 처리방침 초안, 키 교체·장애 대응 런북 | S | D2 |
+| B1 | `B1-contract-and-tests(완료).md` | 컨트랙트 + 단위 테스트(`chain/`) | M | 결정 1·7 |
+| B2 | `B2-deploy-scripts(완료).md` | 로컬/테스트넷 배포 스크립트, `deployments/*.json` | S | B1 |
+| B3 | `B3-metadata-endpoint(완료).md` | `tokenURI` 메타데이터·이미지 정적 서빙(서버) | S | A1 (카탈로그) |
+| C1 | `C1-chain-client(완료).md` | `BadgeChainClient` 인터페이스 + 구현, Java 25 호환 확인 | M | B1 (ABI) |
+| C2 | `C2-wallet-and-accounts(완료).md` | 사용자 익명 주소 할당(권장: 키를 보관하지 않는 무작위 주소), `user_chain_accounts` | M | C1 |
+| C3 | `C3-mint-outbox-worker(완료).md` | outbox, 단일 발급 워커, 상태 전이, 재시작 안전 | L | A1, C1, C2 |
+| C4 | `C4-recovery-and-monitoring(완료).md` | 영수증 재확인, 재시도 스케줄러, 잔액 모니터링, 장애 주입 테스트 | M | C3 |
+| D1 | `D1-withdrawal-burn(완료).md` | 탈퇴 시 소각 + 매핑·배지 삭제 | M | C3 |
+| D2 | `D2-rollout-and-e2e(코드완료).md` | 드라이런, 체인 ON 절차, 테스트넷 E2E, 앱 탐색기 링크 | M | C4, D1, A6 |
+| D3 | `D3-docs-notice-runbook(완료).md` | 문서 갱신, 처리방침 초안, 키 교체·장애 대응 런북 | S | D2 |
 
 규모: S ≤ 0.5일, M ≈ 1~2일, L ≈ 3일 이상(한 사람 기준 대략치).
 

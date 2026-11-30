@@ -1,4 +1,6 @@
-# A6. 업적 — Android 업적 화면
+# A1. 업적 — Android 업적 화면
+
+> 원래 `docs/TODO_3/A6-android-achievements-screen.md` (2026-11-30 TODO_4 로 옮김). 이 문서의 A4·결정 8 은 `docs/TODO_3/` 기준이다. 서버 API·`explorerUrl`(TODO_3/A4·D2)은 구현 완료. `TODO_3/D2` 의 남은 앱 항목(“블록체인에서 확인” 버튼이 `explorerUrl` 을 외부 브라우저로 여는지 확인)도 이 작업에서 함께 확인한다.
 
 > 범위: Android 앱. **선행: A4**(API). 체인 연동 전이라도 `RECORDING`(미기록) 상태로 동작한다. 근거: `BLOCKCHAIN_BADGES.md` §10. 빌드/테스트: `android\gradlew.bat :app:testDebugUnitTest --offline`(JDK 21).
 
