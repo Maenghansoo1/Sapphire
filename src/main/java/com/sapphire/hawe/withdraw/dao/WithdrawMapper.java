@@ -8,6 +8,17 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface WithdrawMapper {
+    @Select("SELECT id FROM users WHERE id=#{userId} FOR UPDATE")
+    Long lockUser(Long userId);
+    @Select("SELECT address FROM user_chain_accounts WHERE user_id=#{userId}")
+    String findMyChainAddress(Long userId);
+    @org.apache.ibatis.annotations.Insert("INSERT INTO chain_burn_jobs(address,status,next_attempt_at) VALUES(#{address},'PENDING',#{nextAttemptAt})")
+    void insertBurnJob(@Param("address") String address, @Param("nextAttemptAt") java.time.LocalDateTime nextAttemptAt);
+    @Delete("DELETE j FROM badge_mint_jobs j JOIN user_badges b ON b.id=j.user_badge_id WHERE b.user_id=#{userId}")
+    void deleteMyBadgeMintJobs(Long userId);
+    @Delete("DELETE FROM user_chain_accounts WHERE user_id=#{userId}")
+    void deleteMyChainAccount(Long userId);
+
     @Select("SELECT group_id FROM group_members WHERE user_id = #{userId} ORDER BY group_id")
     List<Long> findGroupIdsByUserId(@Param("userId") Long userId);
 

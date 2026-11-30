@@ -12,11 +12,45 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import com.sapphire.hawe.badge.domain.BadgeStatus;
+import com.sapphire.hawe.badge.domain.ChainDeployment;
 import com.sapphire.hawe.badge.domain.UserBadge;
 
 @Mapper
 public interface BadgeMapper {
-	String BADGE_COLUMNS = "id, user_id, badge_code, status, earned_at, token_id, tx_hash, chain_id, confirmed_at, created_at";
+	@Update("UPDATE user_badges SET status='EARNED', tx_hash=NULL WHERE id=#{id} AND status='MINTING'")
+	int revertMinting(@Param("id") Long id);
+
+	@Update("UPDATE user_badges SET status='EARNED', tx_hash=NULL WHERE id=#{id} AND status='FAILED'")
+	int reviveFailed(@Param("id") Long id);
+
+	@Update("UPDATE user_badges SET contract_address=#{contractAddress} WHERE id=#{id} AND status='CONFIRMED'")
+	int recordContract(@Param("id") Long id, @Param("contractAddress") String contractAddress);
+
+	@ConstructorArgs({@Arg(column="chain_id", javaType=Long.class), @Arg(column="contract_address", javaType=String.class)})
+	@Select("SELECT chain_id, contract_address FROM user_badges WHERE status='CONFIRMED' ORDER BY confirmed_at DESC, id DESC LIMIT 1")
+	ChainDeployment latestConfirmedDeployment();
+
+	@Select("SELECT id FROM user_badges WHERE user_id = #{userId} AND badge_code = #{code}")
+	Long findIdByUserIdAndCode(@Param("userId") Long userId, @Param("code") String code);
+
+	@Update("UPDATE user_badges SET status = 'MINTING', tx_hash = #{txHash} WHERE id = #{id} AND status = 'EARNED'")
+	int markMinting(@Param("id") Long id, @Param("txHash") String txHash);
+
+	@Update("UPDATE user_badges SET status = 'CONFIRMED', token_id = #{tokenId}, tx_hash = COALESCE(#{txHash}, tx_hash), "
+			+ "chain_id = #{chainId}, confirmed_at = #{confirmedAt} WHERE id = #{id} AND status IN ('EARNED', 'MINTING')")
+	int markConfirmed(@Param("id") Long id, @Param("tokenId") String tokenId, @Param("txHash") String txHash,
+			@Param("chainId") Long chainId, @Param("confirmedAt") LocalDateTime confirmedAt);
+
+	@Update("UPDATE user_badges SET status = 'FAILED' WHERE id = #{id} AND status IN ('EARNED', 'MINTING')")
+	int markFailed(@Param("id") Long id);
+
+	@Update("UPDATE user_badges SET status = 'EARNED' WHERE id = #{id} AND status = 'ISSUED_OFFCHAIN'")
+	int promoteOffchain(@Param("id") Long id);
+
+	@Select("SELECT id FROM user_badges WHERE status = 'ISSUED_OFFCHAIN' ORDER BY id LIMIT #{limit}")
+	List<Long> findOffchainIds(@Param("limit") int limit);
+
+	String BADGE_COLUMNS = "id, user_id, badge_code, status, earned_at, token_id, tx_hash, chain_id, confirmed_at, created_at, contract_address";
 
 	@Insert("INSERT IGNORE INTO user_badges (user_id, badge_code, status, earned_at) "
 			+ "VALUES (#{userId}, #{code}, #{status}, #{earnedAt})")
@@ -33,7 +67,8 @@ public interface BadgeMapper {
 		@Arg(column = "tx_hash", javaType = String.class),
 		@Arg(column = "chain_id", javaType = Integer.class),
 		@Arg(column = "confirmed_at", javaType = LocalDateTime.class),
-		@Arg(column = "created_at", javaType = LocalDateTime.class)
+		@Arg(column = "created_at", javaType = LocalDateTime.class),
+		@Arg(column = "contract_address", javaType = String.class)
 	})
 	@Select("SELECT " + BADGE_COLUMNS + " FROM user_badges WHERE user_id = #{userId} ORDER BY earned_at DESC, id DESC")
 	List<UserBadge> findByUserId(@Param("userId") Long userId);
@@ -48,7 +83,8 @@ public interface BadgeMapper {
 		@Arg(column = "tx_hash", javaType = String.class),
 		@Arg(column = "chain_id", javaType = Integer.class),
 		@Arg(column = "confirmed_at", javaType = LocalDateTime.class),
-		@Arg(column = "created_at", javaType = LocalDateTime.class)
+		@Arg(column = "created_at", javaType = LocalDateTime.class),
+		@Arg(column = "contract_address", javaType = String.class)
 	})
 	@Select("SELECT " + BADGE_COLUMNS + " FROM user_badges WHERE user_id = #{userId} AND badge_code = #{code}")
 	UserBadge findByUserIdAndCode(@Param("userId") Long userId, @Param("code") String code);

@@ -21,19 +21,24 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class WithdrawService {
     private static final Logger log = LoggerFactory.getLogger(WithdrawService.class);
+    private final com.sapphire.hawe.global.config.BadgeMintProperties settings;
     private final UserMapper users;
     private final WithdrawMapper withdraw;
     private final GroupService groups;
     private final FileStorage storage;
     private final NotificationMapper notifications;
     public WithdrawService(UserMapper users, WithdrawMapper withdraw, GroupService groups, FileStorage storage,
-            NotificationMapper notifications) {
+            NotificationMapper notifications, com.sapphire.hawe.global.config.BadgeMintProperties settings) {
+        this.settings = settings;
         this.users = users; this.withdraw = withdraw; this.groups = groups; this.storage = storage;
         this.notifications = notifications;
     }
 
     @Transactional
     public void withdraw(Long userId) {
+        // Lock before the first snapshot read: FK inserts wait, then fail after deletion.
+        // The later snapshot includes mappings committed before this lock, avoiding MariaDB 1020.
+        if (withdraw.lockUser(userId) == null) throw new BusinessException(TokenErrorCode.INVALID_TOKEN);
         User user = users.findById(userId);
         if (user == null) throw new BusinessException(TokenErrorCode.INVALID_TOKEN);
         if (withdraw.existsOwnedGroupWithOtherMembers(userId))
@@ -70,7 +75,11 @@ public class WithdrawService {
         withdraw.deleteMySubmissions(userId);
         withdraw.deleteMyPokes(userId);
         withdraw.deleteMyNotifications(userId);
+        String address = withdraw.findMyChainAddress(userId);
+        if (address != null) withdraw.insertBurnJob(address, com.sapphire.hawe.global.time.SeoulTime.now().plus(settings.burnStartDelay()));
+        withdraw.deleteMyBadgeMintJobs(userId);
         withdraw.deleteMyBadges(userId);
+        withdraw.deleteMyChainAccount(userId);
         if (withdraw.deleteUserById(userId) == 0) throw new BusinessException(TokenErrorCode.INVALID_TOKEN);
 
         Runnable cleanup = () -> {

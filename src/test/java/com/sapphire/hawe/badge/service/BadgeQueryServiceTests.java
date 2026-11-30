@@ -18,11 +18,30 @@ import com.sapphire.hawe.global.exception.BusinessException;
 class BadgeQueryServiceTests {
 	private final BadgeMapper badges = mock(BadgeMapper.class);
 	private final UserActivityMapper activity = mock(UserActivityMapper.class);
-	private final BadgeQueryService service = new BadgeQueryService(badges, activity);
+	private final BadgeQueryService service = new BadgeQueryService(badges, activity, new com.sapphire.hawe.global.config.ChainProperties(false));
 	private final LocalDateTime at = LocalDateTime.of(2026, 1, 1, 12, 0);
 
 	private UserBadge badge(String code, BadgeStatus status) {
 		return new UserBadge(1L, 1L, code, status, at, "token-1", "secret-tx", 1, at, at);
+	}
+
+	@Test void explorerUsesRecordedDeploymentAndSafeConfiguredFallback() {
+		String contract="0x"+"a".repeat(40), old="0x"+"b".repeat(40);
+		var config=new com.sapphire.hawe.global.config.ChainProperties(false,null,null,31337L,contract,"https://sepolia.basescan.org///",null,null,null,null,null);
+		var query=new BadgeQueryService(badges,activity,config);
+		when(badges.findByUserId(1L)).thenReturn(List.of(new UserBadge(1L,1L,"FIRST_SUBMISSION",BadgeStatus.CONFIRMED,at,"7",null,31337,at,at,old)));
+		assertEquals("https://sepolia.basescan.org/token/"+old+"?a=7",query.myBadges(1L).getFirst().explorerUrl());
+		when(badges.findByUserId(1L)).thenReturn(List.of(new UserBadge(1L,1L,"FIRST_SUBMISSION",BadgeStatus.CONFIRMED,at,"7",null,31337,at,at)));
+		assertEquals("https://sepolia.basescan.org/token/"+contract+"?a=7",query.myBadges(1L).getFirst().explorerUrl());
+		var unsafe=new com.sapphire.hawe.global.config.ChainProperties(false,null,null,null,contract,"javascript:alert(1)",null,null,null,null,null);
+		assertNull(new BadgeQueryService(badges,activity,unsafe).myBadges(1L).getFirst().explorerUrl());
+		assertNull(service.myBadges(1L).getFirst().explorerUrl());
+		var noContract=new com.sapphire.hawe.global.config.ChainProperties(false,null,null,null,null,"https://sepolia.basescan.org",null,null,null,null,null);
+		assertNull(new BadgeQueryService(badges,activity,noContract).myBadges(1L).getFirst().explorerUrl());
+		when(badges.findByUserId(1L)).thenReturn(List.of(new UserBadge(1L,1L,"FIRST_SUBMISSION",BadgeStatus.CONFIRMED,at,null,null,31337,at,at,old)));
+		assertNull(query.myBadges(1L).getFirst().explorerUrl());
+		when(badges.findByUserId(1L)).thenReturn(List.of(badge("FIRST_SUBMISSION",BadgeStatus.MINTING)));
+		assertNull(query.myBadges(1L).getFirst().explorerUrl());
 	}
 
 	@Test

@@ -6,11 +6,43 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration
 @EnableAsync
 public class AsyncConfig {
     private static final Logger log = LoggerFactory.getLogger(AsyncConfig.class);
+
+    // Keep unqualified @Scheduled tasks on the original single-thread default scheduler.
+    @Bean("taskScheduler")
+    public ThreadPoolTaskScheduler taskScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("scheduling-");
+        return scheduler;
+    }
+
+    @Bean("badgeMintScheduler")
+    public ThreadPoolTaskScheduler badgeMintScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler() {
+            @Override
+            public void shutdown() {
+                // Spring 7 may pause a cached context with a thread in beforeExecute.
+                // Reject future ticks first, then release that thread so graceful shutdown can finish.
+                initiateShutdown();
+                start();
+                super.shutdown();
+            }
+        };
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("badge-mint-");
+        scheduler.setWaitForTasksToCompleteOnShutdown(true);
+        // Finish active work, but do not retain a future polling tick during shutdown.
+        scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        scheduler.setAwaitTerminationSeconds(10);
+        scheduler.setErrorHandler(error -> log.warn("Badge mint scheduler error: {}", error.getClass().getSimpleName()));
+        return scheduler;
+    }
 
     @Bean("visionExecutor")
     public ThreadPoolTaskExecutor visionExecutor() {
