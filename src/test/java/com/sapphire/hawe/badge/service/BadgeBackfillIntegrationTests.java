@@ -11,11 +11,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-@SpringBootTest
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+@SpringBootTest(properties="hawe.admin.token=d2-backfill-admin")
 @Transactional
 class BadgeBackfillIntegrationTests {
 	@Autowired JdbcTemplate jdbc;
 	@Autowired BadgeBackfillService backfill;
+	@Autowired org.springframework.test.web.servlet.MockMvc mvc;
 
 	private Long user() {
 		String email = UUID.randomUUID() + "@test.com";
@@ -25,7 +27,7 @@ class BadgeBackfillIntegrationTests {
 	}
 
 	@Test
-	void dryRunAwardAndRepeatKeepOriginalEarnedTimeWithoutNotifications() {
+	void dryRunAwardAndRepeatKeepOriginalEarnedTimeWithoutNotifications() throws Exception {
 		Long owner = user(), other = user();
 		String invite = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
 		jdbc.update("INSERT INTO `groups` (name, owner_id, invite_code) VALUES ('Backfill test', ?, ?)", owner, invite);
@@ -39,6 +41,7 @@ class BadgeBackfillIntegrationTests {
 		Long mission = jdbc.queryForObject("SELECT id FROM missions WHERE group_id = ?", Long.class, group);
 		jdbc.update("INSERT INTO submissions (mission_id, user_id, submitted_at, is_late) VALUES (?, ?, ?, 0)",
 				mission, owner, earnedAt);
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/internal/badges/backfill").header("X-Admin-Token","d2-backfill-admin").param("batch","1").param("from",Long.toString(owner-1)).param("dryRun","true")).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
 		var preview = backfill.run(1, owner - 1, true);
 		assertEquals(1, preview.awarded().get("FIRST_SUBMISSION"));
 		assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM user_badges WHERE user_id = ?", Integer.class, owner));
@@ -51,5 +54,6 @@ class BadgeBackfillIntegrationTests {
 		assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE to_user_id = ? AND type = 'badge'",
 				Integer.class, owner));
 		assertTrue(backfill.run(1, owner - 1, false).awarded().isEmpty());
+		assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM badge_mint_jobs j JOIN user_badges b ON b.id=j.user_badge_id WHERE b.user_id=?",Integer.class,owner));
 	}
 }
