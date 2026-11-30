@@ -1,6 +1,6 @@
-# 블록체인 디지털 배지 (업적) 설계 (초안)
+# 블록체인 디지털 배지 (업적) — 구현 기준
 
-작성: 2026-11-09. 상태: **설계 초안 — 구현 전.** 신규 기능 6~7개 중 하나. AI 기능은 [AI_FEATURES.md](AI_FEATURES.md).
+작성: 2026-11-09. 상태: **서버·컨트랙트·로컬 리허설 구현됨. 테스트넷 미배포, 앱 A6/A7 미완료.** 신규 기능 6~7개 중 하나. AI 기능은 [AI_FEATURES.md](AI_FEATURES.md).
 §11 결정은 2026-11-23 에 모두 확정됐고, 구현 계획은 `docs/TODO_3/` 에 있다.
 
 ## 1. 목표와 범위
@@ -10,15 +10,15 @@
 - 배지는 **양도 불가(Soulbound)** 이고 금전적 가치가 없다. 판매·거래·교환 기능은 만들지 않는다.
 - 범위 밖(1차): 사용자 본인 지갑으로 내보내기, 마켓/전송, 메인넷 운영, 알림 푸시(앱 안 알림만).
 
-## 2. 블록체인이 주는 것 / 안 주는 것 (정직한 정리)
+## 2. 블록체인의 역할과 한계
 
-| 주는 것 | 안 주는 것 |
+| 제공하는 것 | 보증하지 않는 것 |
 |---|---|
-| 발급 사실의 **변조 불가한 공개 기록**(누가가 아니라 "이 익명 ID 가 이 시각에 이 배지를 받았다") | 서버 없이도 판정이 옳다는 보증 — **판정과 발급 주체는 여전히 우리 서버**(중앙화 발급자) |
-| 서비스가 사라져도 남는 **이식 가능한 증명**, 탐색기에서 누구나 확인 | 개인정보 삭제 가능성(온체인 데이터는 지울 수 없다 → §6 로 대응) |
-| 포트폴리오/발표용 "온체인 업적" 시연 | 비용 0 (테스트넷은 무료, L2 메인넷도 건당 소액 발생) |
+| 서버가 발급한 기록의 공개 확인·변조 탐지 | 서버의 업적 판정 정확성·탈중앙 판정 |
+| 토큰·이벤트를 탐색기에서 확인하는 수단 | 영구 보관·서비스 종료 이후 접근·테스트넷 존속 |
+| 양도 불가 업적 시연 | 금전적 가치·판매·거래 기능 |
 
-발표·문서에서도 "탈중앙 보증"처럼 과장하지 않고 위 표대로 쓴다.
+판정·발급 주체는 서버다. 테스트넷은 중단·초기화될 수 있다. 구현에서 변경: 초안의 영속 증명 표현을 보장으로 읽지 않도록 한계를 명시했다.
 
 ## 3. 체인 선택
 
@@ -31,44 +31,41 @@
 
 **권장: A 로 시작, 컨트랙트·서버 코드는 체인 ID/RPC 만 바꾸면 B 로 옮길 수 있게 설계.** D 는 폴백/보강안(§12). 결정 1 에서 확정.
 
-## 4. 아키텍처
+## 4. 아키텍처 (구현)
 
 ```
- SubmissionCreatedEvent(after commit) ──┐
- 매일/매월 스케줄러(스트릭·월 개근)  ─────┼─▶ AchievementEvaluator ──▶ user_badges(PENDING) + badge_mint_jobs(outbox)
-                                         ┘          (DB 트랜잭션 안에서, 멱등)
-                                                                  │
-                                         BadgeMintWorker (비동기, 단일 스레드)
-                                                │  서명(서버 발급 키) → RPC → 영수증 확인
-                                                ▼
-                                    user_badges(CONFIRMED, tx_hash, token_id)
-                                                │
-                              BADGE_EARNED 앱 안 알림 + GET /api/me/badges
+SubmissionRecordedEvent AFTER_COMMIT → badgeExecutor → BadgeEvaluationService
+예약 BadgeSweepJob → BadgeSweepService ────────────────┘
+  → BadgeAwardService → user_badges + (chain ON일 때) badge_mint_jobs
+badgeMintScheduler 단일 스레드 → OFFCHAIN 스위퍼 → SENT 확인 → PENDING 민팅 → ChainBurnWorker
+  → RPC(트랜잭션 밖) → BadgeMintRecorder(CAS 트랜잭션) → CONFIRMED
 ```
 
-- **DB 가 정본**, 체인은 "발급 증명 사본"이다. 판정은 DB 만 보고 하고 체인 장애가 제출·피드·도장 흐름을 막지 않는다 (B10 비전 서비스와 같은 원칙: 이벤트는 after-commit, 실패해도 본 요청은 영향 없음).
-- 기존 이벤트 재사용: `SubmissionCreatedEvent`(제출), `GroupCreatedEvent` 등. 스트릭·월 개근처럼 "닫힌 미션"이 필요한 업적은 스케줄러가 판정한다(B9/B11 의 "닫힌 미션만" 기준과 동일).
-- 패키지는 프로젝트 규칙대로 기능별: `com.sapphire.hawe.badge/{controller,service,dto,domain,dao}`. 체인 클라이언트(`BadgeChainClient`)는 `service` 에 두고 인터페이스로 분리해 테스트에서 가짜 구현을 쓴다. 새 하위 폴더는 만들지 않는다.
-- `hawe.chain.enabled=false` 가 기본. 꺼져 있으면 업적은 판정·표시되지만 `ISSUED_OFFCHAIN`(체인 없이 DB 기록) 상태로 두고, 켜면 대기 중인 것을 이어서 발급한다(백필 가능).
+DB가 달성과 표시의 정본이며 체인은 발급 기록이다. 수여 UNIQUE(user_id,badge_code), 잡 UNIQUE(user_badge_id), 온체인 주소/코드 중복 방지가 멱등성을 제공한다. 수여 알림은 확정 전에도 발생할 수 있다. 실제 이벤트는 BadgeAwardedEvent, 알림 type은 badge다.
 
-## 5. 컨트랙트
+체인 OFF 기본은 ISSUED_OFFCHAIN, ON 수여는 EARNED/PENDING이다. hawe.badge.enabled/dry-run은 예약 판정 설정이며 제출 이벤트 수여를 끄지 않는다. 구현에서 변경: 초안 이벤트/서비스 이름과 배지 PENDING 상태를 실제 이름으로 정정했다.
 
-- 표준: **ERC-721 + ERC-5192(Minimal Soulbound)**. `locked(tokenId) == true`, `transferFrom`/`approve` 는 revert. OpenZeppelin 기반, 새로 보안 로직을 짜지 않는다.
-- 역할: `MINTER`(서버 발급 키) 만 `mint`. 소유자(`owner`) 는 별도 운영 키(발급 키와 분리).
-- `mint(to, badgeType, seq)`: 같은 `(to, badgeType)` 이 이미 있으면 revert(**온체인 멱등**). 이벤트 `BadgeIssued(to, tokenId, badgeType, issuedAt)`.
-- **회수/소각**: 발급자만 `burn` 가능 — 탈퇴 처리(§6)와 오발급 정정용. 소각도 온체인 기록으로 남는다는 점을 감안한다.
-- `tokenURI` → 우리 서버의 공개 URL `https://<api>/badges/meta/{badgeType}.json` (**배지 종류별 정적 메타데이터**, 개인정보 없음). 이미지는 앱의 캐릭터/도장과 같은 SVG 계열 에셋을 서버 정적 경로에서 서빙(IPFS 는 1차 제외 — 결정 6).
-- 컨트랙트 코드/테스트: 저장소 신규 디렉터리 `chain/` (Foundry 또는 Hardhat — 결정 7). 배포 주소·ABI 는 `chain/deployments/<network>.json` 로 커밋(키는 절대 커밋하지 않음).
+## 5. 컨트랙트 (구현)
 
-## 6. 프라이버시와 탈퇴 (가장 중요한 제약)
+ERC-721 Enumerable + ERC-5192, OpenZeppelin 기반이다. mint(address to,string badgeCode), burn(uint256), tokenIdOf(address,string), tokensOfOwner(address), has(address,string), locked(uint256), badgeCodeOf, issuedAtOf, tokenURI를 제공한다. seq 인자는 없다. 주소/코드당 살아 있는 토큰은 하나이며 burn 후 새 번호로 재발급 가능하다. locked는 true, 전송·승인은 Soulbound로 revert한다.
 
-온체인 데이터는 **삭제할 수 없다**. 그래서 애초에 지울 일이 없는 데이터만 올린다.
+DEFAULT_ADMIN_ROLE은 별도 admin에게만, MINTER_ROLE은 admin이 발급 키에 명시적으로 부여한다. deployer는 admin으로 지정된 경우 외 자동 권한이 없고 admin도 mint/burn하려면 MINTER가 필요하다. 커스텀 에러는 AlreadyIssued(address,string), Soulbound(), InvalidBadgeCode(), ZeroAddress(); 권한/없는 토큰은 OpenZeppelin 에러다.
 
-- 온체인에 올리는 것: 배지 종류 코드, 발급 시각, 토큰 ID, **의명 주소**. 올리지 않는 것: 이메일·닉네임·그룹 이름·그룹/미션/제출 ID·사진·글.
-- **사용자 ↔ 주소 매핑은 서버 DB 에만** 있다. 주소는 사용자별로 서로 달라야(다른 사용자와 배지를 합쳐 추적 불가) 하고, 같은 사용자의 배지끼리는 같은 주소여야(소유 증명) 한다. → **(결정 2 확정)** 서버가 안전한 난수로 키쌍을 만들어 **주소만 저장하고 개인키는 즉시 폐기**한다. 배지는 양도 불가라 사용자 주소가 서명할 일이 없고, 보관할 시드가 없어 유출 위험도 없다. 사용자↔주소는 `user_chain_accounts(user_id, address, created_at)` 로만 연결한다. (초안의 HD 파생·시드 보관 방식은 채택하지 않음. 단점: 사용자가 나중에 "내 지갑으로 내보내기"를 원하면 소각 후 사용자 제공 주소로 재발급해야 하며 1차 범위 밖.)
-- **탈퇴**: ① 해당 사용자의 토큰을 `burn` ② `user_chain_accounts` 매핑 삭제 ③ `user_badges` 삭제(기존 탈퇴 쿼리 순서 규칙을 따름: 제출물보다 먼저가 아니라 `users` 삭제 전). 소각 후에도 과거 `BadgeIssued` 로그는 남지만 **익명 주소 + 배지 코드 + 시각**뿐이고 매핑이 사라져 사람을 식별할 수 없다. 이 점을 개인정보 처리방침에 문구로 명시(문구 확정은 팀).
-- 서버 DB 유출 시: 매핑(`user_chain_accounts`)이 노출되면 주소 소유자가 식별된다. 사용자 주소의 개인키는 애초에 없으므로 키 유출 위험은 없고, **서버 발급 키**(mint/burn)만 시크릿 매니저(AWS Secrets Manager)에 둔다.
-- 이 기능은 LLM/외부 AI 로 사용자 데이터를 보내지 않는다(해당 없음).
+이벤트는 BadgeIssued(to,tokenId,badgeCode,issuedAt), Locked, BadgeBurned(tokenId), BaseURIChanged. tokenURI는 baseURI + CODE + ".json", 종류별 공개 JSON/SVG에 개인정보를 넣지 않는다. Hardhat 도구·ABI·배포/history는 [chain/README.md](../../chain/README.md) 참조. 배포 주소는 환경별 배포 기록에만 적고 이 문서에는 기입하지 않는다.
+
+구현에서 변경: seq 제거, 조회/열거·역할 분리·실제 에러를 반영했다. 배포 기록은 생성되는 환경별 파일이며 키를 커밋하지 않는다.
+
+## 6. 프라이버시와 탈퇴
+
+주소는 안전한 무작위 키쌍에서 얻어 주소만 저장하며 개인키를 보관하지 않는다. HD 시드/파생 인덱스는 없다. 사용자↔주소 연결은 user_chain_accounts에만 있으며 API는 사용자 주소를 반환하지 않는다. 탐색기 링크를 열면 공개 소유 주소는 보이고 같은 주소의 배지는 연결할 수 있다.
+
+온체인 항목은 주소·배지 코드·발급 시각·토큰 번호와 이벤트다. 이름·닉네임·이메일·그룹/미션/제출 ID·사진·글은 기록하지 않는다. 사용자 매핑 DB/백업은 개인정보와 같은 수준으로 보호한다.
+
+탈퇴: 사용자 행을 첫 일반 읽기 전에 FOR UPDATE로 잠근다 → 기존 데이터 정리 → 주소가 있으면 chain OFF 여부와 무관하게 chain_burn_jobs 생성 → 발급 잡·배지·매핑·사용자를 같은 트랜잭션에서 삭제한다. FK 잠금이 신규 주소 INSERT를 막으며 스냅숏 이후 행/1020 문제를 피한다. 탈퇴 요청은 RPC를 호출하지 않는다.
+
+소각은 기본 10분 뒤 현재 토큰 전부를 MINTER로 처리한다. 이후 빈 열거 2회를 10분 간격으로 확인해 DONE; 토큰이 있으면 소각 후 empty_checks=0, 1분 뒤 재열거한다. 늦은 민팅 대비는 이 유한한 확인 창 안에서만 가능하다. 과거 이벤트는 남는다. 연결 삭제 후 서비스 매핑에 의한 식별은 제거되지만 외부 정보와 결합한 재식별까지 불가능하다고 보장하지 않는다.
+
+구현에서 변경: 요청 내 선소각 대신 주소만 가진 outbox/선잠금/지연 확인으로 외부 장애와 탈퇴를 분리했다. [개인정보 고지 초안](BADGE_PRIVACY_NOTICE_DRAFT.md)은 팀/법무 확정이 필요하다.
 
 ## 7. 업적 정의와 판정
 
@@ -83,10 +80,10 @@
 | `STREAK_7/30` | 연속 N일 제출 | 제때 제출한 날 집합 (하루 여러 미션이면 "하루에 1개라도", **지각 제출은 제외** — 결정 3) | 매일 스케줄러 |
 | `PERFECT_MONTH` | 한 달 모든 미션 제출 | 닫힌 미션 전체 대비 제출 | 월 확정 후 |
 | `EARLY_BIRD_10` | 마감 전·발행 후 1시간 내 제출 10회 | `is_late`, `published_at` | 제출 직후 |
-| `PHOTO_PERFECT_5` | 찰떡 배지 5회 | `submission_ai_reviews` (B10, 점수는 비노출 유지: 개수만 사용) | 리뷰 완료 시 |
+| `PHOTO_PERFECT_5` | 찰떡 배지 5회 | `submission_ai_reviews` (B10, 점수는 비노출 유지: 개수만 사용) | 예약 판정 |
 | `CROWD_FAVORITE` | 한 글이 반응+댓글 20개 이상 | `reactions`, `comments` | 일 1회 |
 | `GROUP_100_DAYS`, `GROUP_1_YEAR` | 그룹 결성·COUPLE 시작일 기념 | `groups.created_at`/`start_date` | 매일 |
-| `ALL_TEMPLATES` | 서로 다른 틀 7종 모두 제출 | `missions.template` | 제출 직후 |
+| `ALL_TEMPLATES` | 서로 다른 틀 6종 모두 제출 | `missions.template` | 제출 직후 |
 
 - **멱등**: `UNIQUE (user_id, badge_code)`. 같은 이벤트가 두 번 와도 한 번만 발급(`INSERT IGNORE`, B10 리뷰와 같은 방식).
 - **도장 기준과 일치**: 도장은 제출 존재 여부와 지각 여부(`is_late`)로 계산하므로 스트릭도 "제때 낸 날"(지각 제외)만 센다(결정 3 확정).
@@ -94,65 +91,44 @@
 - **과거 데이터 소급**: 기능 출시 시 기존 기록을 한 번 스캔해 소급 발급(관리 잡, 한 번에 대량 민팅하지 않고 큐로 천천히). 소급 여부는 결정 5.
 - 진행도(`progress/target`)는 앱 표시용으로 서버가 계산해 내려준다(예: 연속 5/7일).
 
-## 8. 데이터 모델 (제안)
+## 8. 데이터 모델 (V5~V10 구현)
 
-```
-user_badges
-  id              BIGINT PK
-  user_id         BIGINT NOT NULL            FK users
-  badge_code      VARCHAR(40) NOT NULL
-  status          VARCHAR(20) NOT NULL       -- EARNED | MINTING | CONFIRMED | FAILED | ISSUED_OFFCHAIN
-  earned_at       DATETIME NOT NULL
-  token_id        VARCHAR(80) NULL
-  tx_hash         CHAR(66) NULL
-  chain_id        INT NULL
-  confirmed_at    DATETIME NULL
-  UNIQUE (user_id, badge_code)
+정확한 타입·NULL·키는 [BACKEND_DB.md](../BACKEND/BACKEND_DB.md)의 배지 테이블 절과 마이그레이션이 기준이다.
 
-badge_mint_jobs                                -- outbox
-  id              BIGINT PK
-  user_badge_id   BIGINT NOT NULL            FK user_badges
-  attempts        INT NOT NULL DEFAULT 0
-  next_attempt_at DATETIME NOT NULL
-  last_error      VARCHAR(500) NULL
-  status          VARCHAR(20)                -- PENDING | SENT | DONE | DEAD
-  tx_hash         CHAR(66) NULL              -- 전송했지만 확정 전
-  UNIQUE (user_badge_id)
+| 테이블 | 실제 컬럼·상태 요약 |
+|---|---|
+| user_badges | id,user_id,badge_code,status,earned_at,token_id,tx_hash,chain_id,confirmed_at,created_at,contract_address. EARNED/MINTING/CONFIRMED/FAILED/ISSUED_OFFCHAIN; UNIQUE(user_id,badge_code) |
+| users | featured_badge_code NULL 가능 |
+| user_chain_accounts | user_id PK/FK, address UNIQUE, created_at; 키/시드 없음 |
+| badge_mint_jobs | id,user_badge_id UNIQUE/FK,status,attempts,next_attempt_at,last_error,tx_hash,sent_at,created_at,updated_at,dead_retries. PENDING/SENT/DONE/DEAD |
+| chain_burn_jobs | id,address,status,attempts,empty_checks,next_attempt_at,last_error,created_at,updated_at. PENDING/DONE/DEAD; 사용자 식별 컬럼·FK·해시 없음 |
 
-user_chain_accounts
-  user_id         BIGINT PK                  FK users
-  address         CHAR(42) NOT NULL UNIQUE
-  created_at      DATETIME NOT NULL              -- (결정 2: 키를 보관하지 않으므로 derivation_index 없음)
+V5 배지, V7 주소, V8 발급 outbox, V9 배포/DEAD 재시도, V10 소각 outbox를 추가 적용한다. FK CASCADE 없음; 삭제 순서는 §6. 그룹 삭제는 사용자 배지를 삭제하지 않는다. 구현에서 변경: V1 직접 변경 제안을 추가 마이그레이션 방식으로 교체했다.
 
-users (기존 테이블에 컬럼 추가)
-  featured_badge_code VARCHAR(40) NULL           -- 대표 배지(결정 8), NULL 이면 자동 선정
-```
+## 9. 발급·소각 워커 (구현)
 
-- V1 직접 수정 + 로컬 DB 재생성이라는 현재 방식을 따르고 공유 DB 반영 전 baseline 정리가 필요(기존 규칙).
-- 삭제 순서: 그룹 삭제는 영향 없음(배지는 사용자 소유). **탈퇴**에서 소각·매핑 삭제 포함(§6).
+- badgeMintScheduler 단일 badge-mint- 스레드, processOnce synchronized, NOT_SUPPORTED. CAS 기록만 짧은 트랜잭션이며 SKIP LOCKED를 쓰지 않는다. 단일 애플리케이션/발급 키 워커 가정이다.
+- 틱: enabled 확인 → RATE_LIMITED 대기 확인 → 잔액 캐시 갱신 → 최근 CONFIRMED 배포 비교 → 오프체인 스위퍼 → SENT 확인 → 필요시 DEAD revival → PENDING 순차 민팅 → 소각. 일반 mint Transient는 남은 민팅만 중단하고 소각은 진행, RATE_LIMITED는 전체 틱/스위퍼를 60초 정지한다.
+- tokenIdOf 선확인 → sendMint → SENT/hash 저장 → 짧은 영수증 대기. 정상 확정 수 충족 뒤 CONFIRMED, 기록된 contract_address 저장. 재시작 SENT는 먼저 영수증 확인이다.
+- 영수증이 없고 sent_at이 10분 이상이면 tokenIdOf: 있으면 기존 hash로 확정; 없으면 잡 SENT→PENDING/attempts+1/hash·sent_at NULL과 배지 MINTING→EARNED를 원자적으로 수행한다. maxAttempts 도달은 DEAD/FAILED. Transient 조회는 그대로 둔다.
+- 재전송은 새 pending nonce이며 같은 nonce 수수료 교체가 아니다. 원 tx가 늦게 확정되면 새 tx의 REVERTED와 tokenIdOf로 수렴하지만 앞 nonce가 mempool에서 막히면 새 tx도 기다린다.
+- 백오프 30s,2m,10m,1h; maxAttempts=8. RATE_LIMITED 자체로 attempts를 늘리지 않으며 가능한 전송 hash가 있으면 SENT를 보존한다.
+- 잔액 5분 주기, 1e15 wei 미만 중단/2e15 이상 재개. INSUFFICIENT_FUNDS는 즉시 paused 및 다음 틱 강제 확인. paused에서도 SENT 확인/빈 소각 확인은 진행한다.
+- dead-retry-after 기본 미설정(off). 설정하면 오래된 DEAD 중 dead_retries=0만 한 번 PENDING/attempts=0/dead_retries=1 및 FAILED→EARNED로 되살린다.
+- 최신 CONFIRMED의 chain_id/contract_address가 설정과 다르면 chainMismatch로 신규 민팅·정체 재전송·DEAD revival·소각을 막는다. 과거 NULL contract는 chain_id만 비교. reissue-mode=true는 이 보호를 우회할 뿐 기존 CONFIRMED 재발급을 자동 실행하지 않는다. reorg 보정 스윕도 없다.
+- C1은 web3j crypto 6.1.0(ABI/서명) + Spring RestClient HTTP/1.1 JSON-RPC. Java 25 확인, blob/KZG 의존 제외. 사용자 요청에서 체인 호출하지 않는다.
 
-## 9. 발급 워커 (신뢰성)
-
-- 단일 스레드 `badgeMintExecutor`(`AsyncConfig` 에 추가): **nonce 충돌을 피하려고 발급 키당 한 번에 한 트랜잭션**.
-- 흐름: `PENDING` 잡 선택(`FOR UPDATE SKIP LOCKED` 또는 단일 인스턴스 가정) → `eth_estimateGas` → 서명·전송 → `tx_hash` 저장(`SENT`) → 영수증 폴링(확정 블록 수 N, 테스트넷 1~2) → `CONFIRMED`.
-- **재시작 안전**: `SENT` 인데 `tx_hash` 가 이미 있으면 재전송하지 않고 영수증만 확인. 영수증이 없고 오래되면(드롭) 같은 nonce 로 가스 올려 재전송 또는 새로 전송 — 온체인 멱등(`(to,badgeType)` 중복 revert)이 중복 발급을 막는다.
-- 재시도: 지수 백오프(30s→…→1h), 최대 8회 후 `DEAD` 로 표시하고 로그. 앱에는 상태가 `MINTING` 이어도 업적 달성은 **즉시 표시**하고 "블록체인 기록 중" 배지만 달리 보인다.
-- **가스 잔액 모니터링**: 발급 키 잔액이 임계 미만이면 경고 로그(+ 내부 지표) 후 발급 중단(판정은 계속). 테스트넷은 faucet 으로 충전.
-- 큐 오버플로/RPC 장애 시 판정을 막지 않는다. 자동 재처리는 스케줄러가 `PENDING`/`FAILED` 를 주기적으로 다시 집어 준다(B10 과 달리 재처리 있음 — 발급은 누락되면 안 되므로).
+구현에서 변경: 전용 스케줄러/CAS·복구·게이트를 실제 코드로 명시했고 FAILED 자동 무제한 재처리와 동일 nonce 교체 제안을 제거했다. 자세한 대응은 [런북](../INFRA/BADGE_CHAIN_RUNBOOK.md).
 
 ## 10. API / 앱
 
-```
-GET  /api/me/badges                 -- 획득 배지 목록 (code, name, tier, earnedAt, status, explorerUrl?, tokenId?)
-GET  /api/badges/catalog            -- 전체 업적 + 내 진행도(progress, target, earned)
-POST /api/me/badges/{code}/retry    -- (선택) FAILED 수동 재시도 — 1차 제외 가능
-```
+실제 경로·권한·필드는 [API_DESIGN.md](../BACKEND/API_DESIGN.md)의 디지털 배지 절이 기준이다. 본인 GET /api/me/badges, GET /api/badges/catalog, PUT /api/me/badges/featured, 공개 /badges/meta/{CODE}.json 및 /badges/img/{imageKey}.svg, 내부 backfill·chain-status가 구현됐다. POST /api/me/badges/{code}/retry와 단일 소각 관리 API는 미구현이다.
 
-- 응답에 `explorerUrl`(예: 탐색기의 tx/token 링크)은 `CONFIRMED` 일 때만. 이메일·주소 등 **사용자 주소는 내려주지 않는다**(지갑 노출 불필요). 필요하면 결정 2 에서 재논의.
-- 알림: `BADGE_EARNED` 앱 안 알림(`NOTIFICATIONS`), 이미지 키는 카탈로그 코드로 앱이 해석. 푸시는 알림 단계에서 연결.
-- 다른 멤버 배지 노출(결정 8 확정): 그룹 멤버 목록/프로필에 **대표 배지 1개**(코드·이름·등급·이미지 키만)를 보여 준다. 사용자가 직접 고르며(`PUT /api/me/badges/featured`), 안 고르면 최고 등급(동점 시 최근 획득)이 자동 선정된다. 전체 목록·진행도·상태·체인 정보는 본인만 본다.
-- Android: 마이페이지 → "업적" 화면(그리드, 잠금/획득/진행도, 상세에서 "블록체인에서 확인" 외부 링크). iOS 는 A5 방식으로 이식. 디자인 없음 → 임시 아이콘(`임시` 주석).
-- 앱스토어 정책: 코인 구매·전송·월렛 기능이 없는 "업적 배지 표시"로 설계해 문제 소지를 줄인다. 다만 심사 정책은 변동하므로 출시 전에 확인(§13 사용자 작업).
+API는 ISSUED_OFFCHAIN/EARNED/MINTING을 RECORDING, CONFIRMED를 ON_CHAIN, FAILED를 FAILED로 정규화한다. CONFIRMED 링크만 기록된 contract_address(과거 NULL은 설정 폴백)로 생성하며 사용자 주소는 응답에 없다. 그룹 멤버는 대표 배지 1개만(code,name,tier,imageKey) 노출한다.
+
+알림 설계명 BADGE_EARNED의 실제 구현은 BadgeAwardedEvent → type=badge, payload=코드, 응답 badgeCode다. 알림 includeBadge 기본 false. 푸시는 미구현. 구현에서 변경: 실제 알림 타입과 미구현 API를 구분했다.
+
+A6 Android / A7 iOS 업적 화면은 TODO 파일이 남아 있고 현재 앱 소스에서 전용 업적 화면은 확인되지 않았다. 서버/컨트랙트 검증을 앱 버튼·스토어 검증 완료로 간주하지 않는다. 앱 변경은 이번 범위 밖이다.
 
 ## 11. 결정 (2026-11-23 확정)
 
@@ -168,7 +144,7 @@ POST /api/me/badges/{code}/retry    -- (선택) FAILED 수동 재시도 — 1차
 | 8 | 다른 멤버에게 내 배지 공개 | **멤버 프로필/목록에 대표 배지 1개 노출.** 사용자가 선택, 없으면 최고 등급(동점 시 최근) 자동. 전체 목록·진행도는 본인만. 상태·체인 정보는 비노출 |
 | 9 | 반복 가능 배지(월간 개근 등) | 1차는 1회성만. 월별 배지는 이후 `(user, code, period)` 유니크로 확장 |
 | 10 | 온체인 민팅 ON 시점 | 처음엔 `ISSUED_OFFCHAIN` 으로 업적 기능만 배포 → 체인 연동은 다음 배포 |
-| 11 | web3j 와 Java 25 호환 | 체인 클라이언트 단계(C1)에서 확인(비호환이면 JSON-RPC 직접 호출/별도 소형 서비스로 분리) |
+| 11 | web3j 와 Java 25 호환 | web3j crypto 6.1.0 + Spring RestClient로 Java 25 호환 확인. blob/KZG 제외 |
 
 ## 12. 폴백: 해시 체인 + 앵커링 (D안)
 
@@ -187,36 +163,39 @@ POST /api/me/badges/{code}/retry    -- (선택) FAILED 수동 재시도 — 1차
 
 ## 14. 테스트·검증
 
-- 단위: 각 업적 판정 순수 함수(경계: 6일/7일, 자정 경계, 하루 다중 미션, 지각, 1인 그룹), 멱등(`INSERT IGNORE` 2회), 상태 전이(`EARNED → MINTING → CONFIRMED`, 실패·재시도·`DEAD`), 탈퇴 시 소각·매핑 삭제 호출, 체인 클라이언트 가짜 구현으로 워커 재시작 시나리오.
-- 컨트랙트: 전송 불가(`transferFrom` revert), 중복 발급 revert, 비-MINTER 호출 revert, `burn` 권한, `locked()`.
-- 통합: 로컬 노드(Anvil/Hardhat node)에 배포해 서버가 실제로 민팅·영수증 확인까지 수행하는 테스트 1~2개(CI 필수 아님, 로컬 프로필).
-- 수동: 테스트넷에서 실제 발급 후 탐색기 확인, 앱 업적 화면에서 링크 열기.
-- 문서/보고에는 "체인 장애 시 제출 흐름 영향 없음"을 장애 주입 테스트(RPC 끊기)로 확인해 기록.
+D2 및 리뷰 재검증: 기본 Maven 561개, chain-it 3개 통과. 로컬 Hardhat에서 실제 제출/피드 → 업적 → 민팅·API 링크 → Soulbound revert → 탈퇴·소각까지 확인했다. 잘못된 RPC, 잔액 임계, SENT 워커 교체 모의도 통과했다.
 
-## 15. 구현 순서 제안
+실제 프로세스 강제 종료·테스트넷 배포·공개 HTTPS 이미지 표시·앱 버튼·성능 OFF/ON 비교는 미수행이다. D2 리뷰는 일반 로컬 테스트 DB 및 자기 픽스처 정리를 확인했다. 재현·근거는 [롤아웃 결과](../INFRA/BADGE_ROLLOUT.md). D3는 문서 대조만 수행하며 기존 테스트 통과를 신규 실행으로 주장하지 않는다.
 
-1. 업적 카탈로그 + 판정 + `user_badges` + API + 앱 업적 화면 (**체인 없이 `ISSUED_OFFCHAIN`**) — 가장 먼저 가치가 나오고 체인과 독립.
-2. 컨트랙트(`chain/`) + 로컬 노드 테스트.
-3. 발급 워커 + 테스트넷 연동 + 백필 잡.
-4. 탈퇴 연동(소각·매핑 삭제), 운영 문서(키 교체·잔액·장애 대응).
+## 15. 구현 상태
 
-의존: 1 은 `submission`, `mission` 모듈의 이벤트·조회만 사용. 탈퇴 로직(`UserWithdrawal` 계열)과 `AsyncConfig`, V1 마이그레이션이 다른 작업과 겹칠 수 있어 순서를 조율한다.
+| 항목 | 상태 |
+|---|---|
+| A1~A5 서버 카탈로그·판정·수여·API·소급 | 구현됨, 로컬 검증 |
+| A6 Android / A7 iOS 업적 화면 | 미완료; 앱 작업·기기 검증 필요 |
+| B1/B2 컨트랙트·배포/교체 도구 | 구현됨, 로컬 검증; Base Sepolia 미배포 |
+| C1~C4 RPC·주소·직렬 워커·복구/모니터 | 구현됨, Java 25·로컬 장애 테스트 |
+| D1 탈퇴 연동 | 구현됨, 로컬 mint→withdraw→burn 확인 |
+| D2 롤아웃·리허설 | 서버/로컬 완료, 테스트넷·앱·성능은 미수행 |
+| D3 문서·고지·운영 절차 | 문서 정리; 고지/스토어 설명은 팀 확정 전 초안 |
+
+TODO 파일명과 완료 표시는 사용자가 관리한다. 코드·컨트랙트 완료를 실제 배포 승인으로 해석하지 않는다.
 
 ## 16. 사용자가 직접 해야 하는 일 (코드 밖)
 
-- RPC 제공자 계정/키 발급, 테스트넷 faucet 충전, 시크릿 매니저에 시드·발급 키 등록 (저장소 비커밋).
+- RPC 제공자 계정/키 발급, 테스트넷 faucet 충전, 시크릿 매니저/환경변수에 발급 키 등록(사용자 시드 없음) (저장소 비커밋).
 - 배지 이미지/이름 디자인(Figma 확정 전엔 임시 에셋).
 - 개인정보 처리방침에 "배지 발급 기록이 공개 블록체인에 익명으로 남으며 탈퇴 시 소각·연결 정보 삭제" 취지 문구 확정.
 - 스토어 심사 정책(블록체인 관련 표기) 사전 확인, 법적 검토 여부 결정.
 
 ## 17. 메인넷 이전 (후속 과제 — 현재 범위 밖)
 
-1차 목표는 테스트넷에서 시연·검증하는 것이다(§1, §3). 아래는 **나중에 메인넷으로 올릴 때** 필요한 판단과 절차를 미리 정리한 것으로, 구현 계획이 아니다. 메인넷은 한 번 올린 기록을 지울 수 없고 수수료가 실제 돈이므로, 테스트넷보다 훨씬 보수적으로 진행한다.
+1차 목표는 테스트넷에서 시연·검증하는 것이다(§1, §3). 아래는 **나중에 메인넷으로 올릴 때** 필요한 판단과 절차를 미리 정리한 것으로, 구현 계획이나 실행 승인이 아니다. 현재 배포 도구는 localhost/Base Sepolia만 지원한다. 메인넷에서는 기록 삭제가 어렵고 실제 비용이 발생하므로 별도 검토한다. 영구 보관을 약속하지 않는다.
 
 ### 17.1 이전을 시작하기 전 조건 (모두 충족)
 
 - 테스트넷에서 D2 롤아웃 단계(오프체인 → 드라이런 → 소급 → 체인 연동 → 장애 주입)를 끝내고, 오발급 0건·`DEAD` 잡 0건 상태로 일정 기간(예: 4주) 안정 운영했다.
-- 개인정보 처리방침(익명 주소가 공개 체인에 남고 탈퇴 시 소각·연결 삭제됨)이 **팀 확정**됐다. 메인넷은 기록이 영구이므로 문구 재검토가 필수다.
+- 개인정보 처리방침(익명 주소가 공개 체인에 남고 탈퇴 시 소각·연결 삭제됨)이 **팀 확정**됐다. 공개 기록을 서비스가 지울 수 없으므로 문구 재검토가 필수다.
 - 스토어 심사 정책과 법적 검토(무가치·양도 불가·판매 없음 유지)를 마쳤다.
 - 월 수수료 예산과 지불 주체가 정해졌다.
 - 메인넷으로 가야 하는 이유가 있다(실제 사용자에게 영속적인 증명이 필요하다 등). 시연·학습 목적이면 테스트넷으로 충분하다.

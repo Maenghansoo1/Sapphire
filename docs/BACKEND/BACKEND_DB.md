@@ -46,6 +46,7 @@ erDiagram
     string profile_image_url
     int token_version
     boolean is_ai
+    string featured_badge_code
     datetime terms_agreed_at
     datetime privacy_agreed_at
     datetime created_at
@@ -212,7 +213,7 @@ erDiagram
   }
 ```
 
-> 기준: `src/main/resources/db/migration` V1~V4 (V1 초기 스키마, V2 캐릭터 시드, V3 알림 참조 컬럼, V4 AI 마스코트). 마지막 대조 2026-11-19.
+> 위 기본 ER은 V1~V4 기준이다. V5~V10 배지·체인 추가 테이블/관계는 아래 별도 ER과 마이그레이션 설명을 참조한다(2026-11-30 대조).
 
 **비고**
 - `USERS.profile_image_url` — 기본 프로필 사진 파일 key(`profiles/uuid.jpg`), 없으면 NULL. API 응답에서는 공개 URL로 변환한다.
@@ -247,7 +248,7 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 
 ### 미션/제출/그룹 스케줄 스키마 상세 (현재 V1에 통합됨)
 
-근거: `docs/BACKEND/MISSIONS_API.md` §2 (그룹 설정 연동), §9. 아래 컬럼·테이블은 모두 **`V1__initial_schema.sql`에 이미 합쳐져 있다** (개발 DB를 재초기화하는 방식으로 통합). 표의 "추가/삭제/이름 변경"은 설계 당시의 변경 이력이다. `V2`는 캐릭터 시드, `V3`는 알림 참조 컬럼, `V4`는 AI 마스코트, `V5`는 배지(`user_badges`), `V6`는 미션 틀 선택 밴딧(`template_bandit_stats`, `template_bandit_applied`, `missions.template_policy`·`selection_prob`)이다.
+근거: `docs/BACKEND/MISSIONS_API.md` §2 (그룹 설정 연동), §9. 아래 컬럼·테이블은 모두 **`V1__initial_schema.sql`에 이미 합쳐져 있다** (개발 DB를 재초기화하는 방식으로 통합). 표의 "추가/삭제/이름 변경"은 설계 당시의 변경 이력이다. `V2`는 캐릭터 시드, `V3`는 알림 참조 컬럼, `V4`는 AI 마스코트, `V5`는 배지(`user_badges`), `V6`는 미션 틀 선택 밴딧(`template_bandit_stats`, `template_bandit_applied`, `missions.template_policy`·`selection_prob`), `V7`은 사용자 주소, `V8`은 발급 잡, `V9`는 배포 주소·DEAD 재시도, `V10`은 소각 잡이다.
 
 **`groups`**
 
@@ -339,6 +340,71 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 
 ---
 
+### 디지털 배지·체인 테이블 (V5, V7~V10)
+
+V5는 `user_badges`와 `users.featured_badge_code`, V6는 미션 밴딧, V7은 주소 매핑, V8은 발급 outbox, V9는 재시도·배포 추적, V10은 탈퇴 소각 outbox를 추가한다. 기존 적용 마이그레이션을 수정하지 않는다.
+
+```mermaid
+erDiagram
+  USERS ||--o{ USER_BADGES : earns
+  USERS ||--o| USER_CHAIN_ACCOUNTS : maps
+  USER_BADGES ||--o| BADGE_MINT_JOBS : queues
+  USER_BADGES {
+    bigint id PK
+    bigint user_id FK
+    varchar badge_code
+    varchar status
+    datetime earned_at
+    varchar token_id
+    char tx_hash
+    int chain_id
+    datetime confirmed_at
+    datetime created_at
+    char contract_address
+  }
+  USER_CHAIN_ACCOUNTS {
+    bigint user_id PK,FK
+    char address UK
+    datetime created_at
+  }
+  BADGE_MINT_JOBS {
+    bigint id PK
+    bigint user_badge_id FK,UK
+    varchar status
+    int attempts
+    datetime next_attempt_at
+    varchar last_error
+    char tx_hash
+    datetime sent_at
+    datetime created_at
+    datetime updated_at
+    int dead_retries
+  }
+  CHAIN_BURN_JOBS {
+    bigint id PK
+    char address
+    varchar status
+    int attempts
+    int empty_checks
+    datetime next_attempt_at
+    varchar last_error
+    datetime created_at
+    datetime updated_at
+  }
+```
+
+| 테이블 | 컬럼·기본값·키 (마이그레이션 기준) |
+|---|---|
+| `user_badges` | id BIGINT AUTO_INCREMENT PK; user_id BIGINT NOT NULL FK users.id; badge_code VARCHAR(40), status VARCHAR(20), earned_at DATETIME 모두 NOT NULL. token_id VARCHAR(80), tx_hash CHAR(66), chain_id INT, confirmed_at DATETIME, contract_address CHAR(42)는 NULL 가능. created_at DATETIME NOT NULL DEFAULT current_timestamp(). UNIQUE(user_id,badge_code), INDEX(user_id,earned_at) |
+| `users` 추가 컬럼 | featured_badge_code VARCHAR(40) NULL; 카탈로그 코드이며 FK 아님 |
+| `user_chain_accounts` | user_id BIGINT PK/FK users.id; address CHAR(42) NOT NULL UNIQUE; created_at DATETIME NOT NULL DEFAULT current_timestamp(). 개인키·시드 없음 |
+| `badge_mint_jobs` | id BIGINT AUTO_INCREMENT PK; user_badge_id BIGINT NOT NULL UNIQUE/FK user_badges.id; status VARCHAR(20) NOT NULL; attempts INT NOT NULL DEFAULT 0; next_attempt_at DATETIME NOT NULL; last_error VARCHAR(500), tx_hash CHAR(66), sent_at DATETIME는 NULL 가능; dead_retries INT NOT NULL DEFAULT 0. created_at/updated_at DATETIME NOT NULL DEFAULT current_timestamp(), updated_at ON UPDATE current_timestamp(). INDEX(status,next_attempt_at) |
+| `chain_burn_jobs` | id BIGINT AUTO_INCREMENT PK; address CHAR(42), status VARCHAR(20), next_attempt_at DATETIME 모두 NOT NULL; attempts/empty_checks INT NOT NULL DEFAULT 0; last_error VARCHAR(500) NULL; created_at/updated_at는 위와 같은 기본값·자동 갱신. INDEX(status,next_attempt_at). address는 UNIQUE 아님. 사용자 식별 컬럼·FK·tx_hash 없음 |
+
+위 테이블의 FK에는 ON DELETE CASCADE가 없다. 모두 InnoDB/utf8mb4_unicode_ci. 상태는 DB ENUM이 아닌 애플리케이션 값이다: 배지 `EARNED|MINTING|CONFIRMED|FAILED|ISSUED_OFFCHAIN`, 발급 잡 `PENDING|SENT|DONE|DEAD`, 소각 잡 `PENDING|DONE|DEAD`.
+
+탈퇴는 `WithdrawService.withdraw`의 첫 사용자 행 `FOR UPDATE` 잠금 → 기존 그룹·제출·알림 정리 → 주소 조회 및 지연 소각 잡 생성 → badge_mint_jobs → user_badges → user_chain_accounts → users 삭제 순이다. 동일 트랜잭션이며 RPC는 없다. 사용자 X 잠금으로 새 매핑 INSERT의 FK S 잠금을 대기시키고, 첫 일반 읽기보다 먼저 잠가 기존 커밋 매핑을 스냅숏에 포함한다(MariaDB 1020 회피). 파일 삭제는 커밋 후다. 그룹 삭제는 사용자 배지에 영향 없다. 소각 잡은 체인 OFF여도 주소가 있으면 생성한다.
+
 ## 2. 서비스 컴포넌트
 
 | Service | 책임 |
@@ -367,6 +433,22 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 | `RecallService` (선택) | Qdrant 기반 — 과거 비슷한 감정의 게시물 찾기 |
 
 ---
+
+### 배지 서비스 (구현됨)
+
+| 컴포넌트 | 책임 |
+|---|---|
+| BadgeEvaluationService / BadgeRules | DB 활동 기준 판정·드라이런 |
+| BadgeAwardService | 멱등 수여·체인 ON 시 잡 생성 |
+| BadgeQueryService | 본인 목록·진행도·대표 배지·탐색기 링크 |
+| BadgeMetadataService | 종류별 공개 JSON/SVG |
+| BadgeBackfillService / BadgeSweepService | 소급/예약 판정, 소급 알림 기본 off |
+| JsonRpcBadgeChainClient | Spring RestClient JSON-RPC, web3j crypto 서명 |
+| UserChainAccountService / RandomAddressAllocator | 사용자별 무작위 주소; 개인키 보관 없음 |
+| BadgeMintWorker / BadgeMintRecorder / BadgeChainEnableSweeper | 직렬 민팅·영수증·복구, 짧은 CAS 트랜잭션, 오프체인 전환 |
+| BadgeBalanceMonitor | 잔액 캐시·중단/재개 히스테리시스 |
+| ChainBurnWorker | 탈퇴 주소의 토큰 열거·소각·지연 빈 확인 |
+| BadgeChainStatusService | RPC 없이 캐시와 DB 집계로 관리자 상태 |
 
 ## 3. API 엔드포인트
 
@@ -438,7 +520,15 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 
 `group_insights`는 `(group_id, month)`당 1행이며 상태는 `GENERATING`/`READY`/`FAILED`, 결과는 JSON `payload`, 생성·만료 시각, 시도 횟수, 5분 넘게 멈춘 작업을 복구하기 위한 `updated_at`을 가진다. `groups`를 참조하므로 그룹 삭제 전에 먼저 지운다. 결과는 다음 달 2일까지 유효하고, 그 뒤에는 그달 미션이 모두 마감된 경우에만 영구 보관된다. 제출 원문은 캐시에 저장하지 않는다. [GROUP_INSIGHTS.md](GROUP_INSIGHTS.md) 참고.
 
+### 디지털 배지
+
+인증 사용자: `GET /api/me/badges`, `GET /api/badges/catalog`, `PUT /api/me/badges/featured`(204). 공개: `GET /badges/meta/{CODE}.json`, `GET /badges/img/{imageKey}.svg`. 관리자 토큰: `POST /internal/badges/backfill`, `GET /internal/badges/chain-status`. 필드·상태·오류는 [API_DESIGN.md](API_DESIGN.md)의 디지털 배지 절 참조. 사용자 주소는 API에 포함하지 않는다.
+
 ## 4. 비동기·스케줄 처리
+
+- `SubmissionRecordedEvent` AFTER_COMMIT → `badgeExecutor`(core 1/max 2/queue 100)에서 판정한다. `hawe.badge.enabled`와 `dry-run`은 제출 이벤트 수여를 끄지 않는다.
+- `BadgeSweepJob`의 기본 크론은 `hawe.badge.sweep-cron=0 30 3 * * *`, Asia/Seoul. enabled/dry-run은 예약 판정용이다.
+- 기본 `taskScheduler`는 단일 `scheduling-` 스레드. 발급은 별도 단일 `badgeMintScheduler`의 `badge-mint-` 스레드로 poll-interval=15s, initial-delay=30s. 동기화한 processOnce에서 스위퍼·SENT·PENDING·소각을 직렬 처리한다. RPC는 트랜잭션 밖, CAS 기록만 짧은 트랜잭션이다. 별도 소각 스케줄은 없다.
 - **Spring `@Scheduled`**(매 분, Asia/Seoul) `MissionScheduler` → 그룹별·슬롯별 발행 시각(지정이 없으면 설정 파일의 기본 발행 시각)이 지났으면 `MissionPublisher`가 발행. (EventBridge는 설계만 있었고 사용하지 않는다)
   - 같은 그룹·날짜·슬롯의 미션이 이미 있으면 중단 → 서버가 틀 선택 → LLM으로 `{content, category, params}` 생성 → 서버 검증(`MissionTemplateValidator`) → 대상 지정 틀이면 멤버 1명 무작위 선택 → 저장(`published_at`, `deadline_at` 고정) → `topic` 알림
   - LLM 실패/검증 실패가 반복되면 예비 미션으로 대체 (상세: `docs/BACKEND/MISSIONS_API.md` §6)
