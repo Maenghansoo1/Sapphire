@@ -424,11 +424,35 @@ N >= 2 : p = (k-1) % 매체 수, r = (k-1) / 매체 수        // 슬롯 k, r = 
 - AI에게 줄 대상 표기: 대상이 있는 틀에서 AI는 이름 대신 `[대상]`을 문장에 쓰고, 서버가 응답할 때 현재 닉네임으로 바꿔 넣는다 (초안, 닉네임이 바뀌어도 최신 이름이 보이도록).
 
 **밴딧 정책 (TODO_2/D4, 2026-11-24 구현됨, 기본 꺼짐):** `hawe.bandit.template-policy=bandit`(`HAWE_BANDIT_POLICY`)이면 위 규칙으로 정한 후보 안의 "무작위" 자리만 계층 Thompson Sampling 으로 바꾼다. 기본 `random` 이면 결과가 위와 비트 단위로 같다(회귀 테스트로 고정).
-- 후보: 하루 1개면 **어제 쓰지 않은 매체들의 틀 전체**(남는 매체가 없으면 풀 전체), 하루 여러 개면 슬롯이 정한 매체의 **시작 틀**만(같은 날 같은 매체가 다시 오면 위처럼 다음 틀). 규칙 2·3·5와 관계 무관(규칙 4)은 그대로다.
+- 후보: 하루 1개면 **어제 쓰지 않은 매체들의 틀 전체**(남는 매체가 없으면 풀 전체), 하루 여러 개면 슬롯이 정한 매체의 **시작 틀**만(같은 날 같은 매체가 다시 오면 위처럼 다음 틀). 밴딧은 **규칙 2·3 으로 정한 후보 안에서만** 고르고, 규칙 1·5 와 후보 부족 예외도 그대로다.
+- 선택 자유도 한계: 하루 1개면 후보가 최대 5개(기본 풀 6종에서 어제 매체 제외)지만, 하루 2개 이상이면 슬롯마다 매체가 정해져 사진 3·글 2·그림 1 중 그 매체의 시작 틀만 고른다. 그림 슬롯은 고를 것이 없다.
+- 입력: 그 그룹의 실측 통계 + 모든 그룹을 합친 전역 실측 통계. **관계 유형은 입력으로 쓰지 않는다**(규칙 4 그대로 — 관계별 선호·가중치 없음). AI 로 만든 합성 출발값도 쓰지 않는다(`AI_FEATURES.md` §4.4).
 - 점수: 그룹 Beta(κ·전역평균 + 그룹 α, κ·(1−전역평균) + 그룹 β) 표본(κ=2, 통계는 `template_bandit_stats`, D2·D3) × 최근 3일에 나온 틀 0.85, 최근 7일 점유율 40% 초과 틀은 미룸(모두 넘으면 무시), 확률 5%는 후보 중 무작위(어떤 후보도 5%/후보 수 이상). 근거는 `ml/bandit-sim/REPORT.md`.
 - 결정적: 시드는 `seed(groupId, 날짜, ·)`만 쓰고 통계는 새벽에 한 번 바뀌므로 같은 날 슬롯끼리 같은 통계를 본다. 오늘 날짜의 미션은 이력에서 뺀다.
 - 기록: `missions.template_policy`(`RANDOM`/`BANDIT`/`FORCED` — 개발자 도구 등 틀을 직접 지정한 발행)와 `selection_prob`(무작위면 1/후보 수, 밴딧이면 같은 통계로 표본을 200번 다시 뽑은 근사). 정책 효과 비교(D5)의 역확률 가중용이다.
+- 정책 비교 리포트(TODO_2/D5, 2026-11-30 구현됨): `GET /internal/experiments/template-policy` (관리자 토큰, B9 리포트와 같은 규칙). 정책은 아직 전역 스위치라 사후 비교만 한다 — 지표·IPS·한계는 `EXPERIMENT_TEMPLATE_POLICY.md`.
 - 통계를 못 읽으면 경고만 남기고 무작위로 고른다(발행을 막지 않는다).
+
+**밴딧 설정** (`application.properties` 의 `hawe.bandit.*`, `BanditProperties`. 바꾸면 서버를 다시 시작해야 한다):
+
+| 키 | 기본 | 뜻 |
+|---|---|---|
+| `enabled` (`HAWE_BANDIT_ENABLED`) | `false` | 새벽 통계 반영 잡(D3) 켜기 |
+| `template-policy` (`HAWE_BANDIT_POLICY`) | `random` | 틀 선택 정책 `random` \| `bandit`. 다른 값이면 서버가 시작하지 않는다 |
+| `apply-cron` | `0 0 3 * * *` | 잡 시각(서울) |
+| `batch-size` / `max-batches-per-run` | 500 / 20 | 한 번에 반영하는 닫힌 미션 수(최대 10,000개, 남으면 다음 날) |
+| `reward-base` / `reward-effort` / `reward-engage` | 0.6 / 0.2 / 0.2 | 멤버 보상 가중치 |
+| `kappa` | 2 | 전역 평균으로 그룹 분포를 당기는 강도 |
+| `epsilon` | 0.05 | 후보 중 무작위로 고르는 확률 |
+| `repeat-penalty` / `repeat-days` | 0.85 / 3 | 최근에 나온 틀의 점수 배율 |
+| `share-cap` / `share-window-days` | 0.4 / 7 | 최근 점유율 상한 |
+| `half-life-days` | 30 | 통계 감쇠 반감기 |
+
+**밴딧 운영 메모:**
+- **켜는 순서**: ① `HAWE_BANDIT_ENABLED=true` 로 통계부터 쌓는다. 처음 도는 밤에는 그때까지 닫힌 미션을 모두 반영한다(밤마다 최대 10,000개). ② 통계가 어느 정도 쌓이면(제안: 1~2주 뒤) `HAWE_BANDIT_POLICY=bandit` 으로 선택을 켠다. 통계 없이 켜도 동작은 하지만(그때는 거의 무작위), 켠 직후 짧은 기간 숫자로 효과를 판단하지 않는다.
+- **끄기**: `HAWE_BANDIT_POLICY=random` 이면 다음 발행부터 예전과 똑같이 고른다(이미 나간 미션은 그대로). `HAWE_BANDIT_ENABLED=false` 는 통계 갱신만 멈춘다 — 정책이 `bandit` 인 채로 두면 멈춘 통계(감쇠도 안 됨)로 계속 고르므로 보통 둘을 같이 끈다.
+- **통계 초기화**: (a) 새로 닫히는 미션부터 다시 배우기: `DELETE FROM template_bandit_stats;` (반영 기록이 남아 예전 미션은 다시 세지 않는다). (b) 지금까지의 미션으로 처음부터 다시 배우기: `DELETE FROM template_bandit_applied; DELETE FROM template_bandit_stats;` — 다음 실행이 모든 닫힌 미션을 **오늘 날짜 무게로** 다시 반영하므로 오래된 기록이 감쇠 없이 들어간다는 점에 주의. 합성 출발값을 쓰지 않으므로 전역 prior 재시드는 필요 없다.
+- **모니터링**: 매일 03:00 로그 `Bandit stats applied: decayed=… applied=… skipped=… failed=…` — `failed` 가 이어서 0 이 아니면 `Bandit apply failed for mission …` 경고를 본다. 잡 전체 실패는 `Bandit apply job failed`(error). 발행 때 `Bandit template choice unavailable for a group (…); using random` 이 보이면 그 그룹은 그날 무작위로 나갔다(정책 `RANDOM` 으로 기록). 효과·쏠림은 D5 리포트의 틀 점유율·가중치를 자른 비율·참여율로 본다. 통계를 직접 볼 때: `SELECT template, alpha_real / (alpha_real + beta_real) AS mean, n_missions FROM template_bandit_stats WHERE scope = 'GLOBAL';`
 
 ---
 

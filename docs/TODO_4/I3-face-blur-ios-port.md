@@ -1,6 +1,8 @@
-# C4. 얼굴 자동 블러 — iOS 이식 (Vision)
+# I3. 얼굴 자동 블러 — iOS 이식 (Vision)
 
-> 범위: `ios/HAWE/`. **Mac 필요.** 선행: C3(Android 에서 동작·UX 확정). 서버 변경 없음. 이식 방식은 `docs/해야될거/3번_경환/A5-ios-port.md` 를 따른다. 근거: `AI_FEATURES.md` §3.
+> 원래 `docs/TODO_2/C4-ios-port.md` (2026-11-30 TODO_4 로 옮김). 이 문서의 C1·C2·C3 번호는 원래 문서 기준이다.
+
+> 범위: `ios/HAWE/`. **Mac 필요.** 선행: C3(Android 에서 동작·UX 확정). 서버 변경 없음. 이식 방식은 `docs/TODO_1/3번_경환/A5-ios-port.md` 를 따른다. 근거: `AI_FEATURES.md` §3.
 
 ## Goal
 

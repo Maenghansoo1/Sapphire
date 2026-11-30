@@ -1,6 +1,8 @@
-# A4. 실시간 AI 판단 — iOS 이식 (Core ML)
+# I1. 실시간 AI 판단 — iOS 이식 (Core ML)
 
-> 범위: `ios/HAWE/`. **Mac 필요.** 선행: A2(Android 에서 동작·값 확정은 A3 이후가 이상적). 서버 변경 없음. iOS 이식 방식은 기존 A5(iOS 일괄 이식) 계획(`docs/해야될거/3번_경환/A5-ios-port.md`)을 따른다.
+> 원래 `docs/TODO_2/A4-ios-port.md` (2026-11-30 TODO_4 로 옮김). 이 문서의 A1·A2·A3·A5 번호는 원래 문서 기준이다.
+
+> 범위: `ios/HAWE/`. **Mac 필요.** 선행: A2(Android 에서 동작·값 확정은 A3 이후가 이상적). 서버 변경 없음. iOS 이식 방식은 기존 A5(iOS 일괄 이식) 계획(`docs/TODO_1/3번_경환/A5-ios-port.md`)을 따른다.
 
 ## Goal
 

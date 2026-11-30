@@ -1,6 +1,8 @@
-# A7. 업적 — iOS 업적 화면 이식
+# I4. 업적 — iOS 업적 화면 이식
 
-> 범위: `ios/HAWE/`. **Mac 필요.** 선행: A6(Android 동작·UX 확정), A4(API). 이식 방식은 `docs/해야될거/3번_경환/A5-ios-port.md` 를 따른다.
+> 원래 `docs/TODO_3/A7-ios-achievements-port.md` (2026-11-30 TODO_4 로 옮김). 이 문서의 A4·A6·결정 8 은 `docs/TODO_3/` 기준이다.
+
+> 범위: `ios/HAWE/`. **Mac 필요.** 선행: A6(Android 동작·UX 확정), A4(API). 이식 방식은 `docs/TODO_1/3번_경환/A5-ios-port.md` 를 따른다.
 
 ## Goal
 

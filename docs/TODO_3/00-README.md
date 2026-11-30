@@ -14,6 +14,8 @@
 
 ## 단위 목록
 
+iOS 업적 화면(A7)은 2026-11-30 `docs/TODO_4/`(iOS 이식 모음)로 옮겼다.
+
 | ID | 파일 | 내용 | 규모 | 선행 |
 |---|---|---|---|---|
 | A1 | `A1-schema-and-catalog.md` | `user_badges` 스키마, 업적 카탈로그(코드/설정), 도메인, 대표 배지 컬럼 | M | — |
@@ -22,7 +24,7 @@
 | A4 | `A4-badge-api-and-notification.md` | `GET /api/me/badges`, `/api/badges/catalog`(진행도), `BADGE_EARNED` 알림, 대표 배지 설정 API·멤버 목록 노출 | M | A1, A2 |
 | A5 | `A5-backfill-job.md` | 기존 사용자 소급 발급 잡 | S | A2, A3 |
 | A6 | `A6-android-achievements-screen.md` | Android 업적 화면 + 대표 배지 선택·멤버 프로필 노출 | M | A4 |
-| A7 | `A7-ios-achievements-port.md` | iOS 업적 화면 이식 | M | A6, Mac |
+| A7 | → `docs/TODO_4/` I4 로 옮김 | iOS 업적 화면 이식 | M | A6, Mac |
 | B1 | `B1-contract-and-tests.md` | 컨트랙트 + 단위 테스트(`chain/`) | M | 결정 1·7 |
 | B2 | `B2-deploy-scripts.md` | 로컬/테스트넷 배포 스크립트, `deployments/*.json` | S | B1 |
 | B3 | `B3-metadata-endpoint.md` | `tokenURI` 메타데이터·이미지 정적 서빙(서버) | S | A1 (카탈로그) |
