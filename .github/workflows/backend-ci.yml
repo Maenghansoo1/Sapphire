@@ -41,6 +41,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: DB 동시 연결 수 늘리기
+        # 테스트 컨텍스트마다 연결 묶음(최대 10개)을 따로 잡아서 기본값 151 을 넘길 수 있어요.
+        run: mysql -h 127.0.0.1 -u root -proot-ci -e "SET GLOBAL max_connections = 1000; SHOW VARIABLES LIKE 'max_connections';"
       - name: 테스트
         run: |
           set -o pipefail
@@ -60,7 +63,9 @@ jobs:
                   if problem is not None:
                       failed += 1
                       message = (problem.get('message') or problem.text or '').strip().splitlines()
-                      failures.append(f"{case.get('classname').rsplit('.', 1)[-1]}.{case.get('name')}: {message[0][:250] if message else ''}")
+                      causes = [l.strip() for l in (problem.text or '').splitlines() if l.strip().startswith('Caused by:')]
+                      root = f" / 근본 원인: {causes[-1][:300]}" if causes else ''
+                      failures.append(f"{case.get('classname').rsplit('.', 1)[-1]}.{case.get('name')}: {message[0][:200] if message else ''}{root}")
           print(f"::notice title=서버 테스트 요약::{total}개 실행, 실패 {failed}, 건너뜀 {skipped}")
           for line in failures[:40]:
               print(f"::error title=서버 테스트 실패::{line}")
