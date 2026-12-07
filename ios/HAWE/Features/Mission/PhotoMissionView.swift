@@ -4,14 +4,18 @@ import SwiftUI
 
 /// 07 미션 수행 · 사진 (Figma 1:638)
 /// 카메라(플래시, 전·후면 전환) + 앨범 선택. 3:4 로 잘라서 올려요.
+/// 사진을 고르면 기기 안에서 얼굴을 찾아 가릴 곳을 고르고, 가린 곳이 있으면 모자이크를 픽셀에 넣은 그림을 올려요 (TODO_4/I3).
 struct PhotoMissionView: View {
     let topic: String
+    /// 얼굴 가리기 기본값을 정해요 (갤러리 발굴이면 "추천" 설정에서 모두 가린 채로 시작)
+    var template = ""
     var onSubmit: (SubmissionContent) async -> Bool = { _ in true }
 
     @State private var camera = CameraModel()
     @State private var isSubmitting = false
     @State private var photo: UIImage?
     @State private var albumItem: PhotosPickerItem?
+    @State private var faceBlur: FaceBlurEditor?
 
     var body: some View {
         VStack(spacing: 16) {
@@ -30,17 +34,23 @@ struct PhotoMissionView: View {
 
             preview
 
+            if photo != nil, let faceBlur {
+                FaceBlurControls(editor: faceBlur)
+            }
+
             Spacer(minLength: 0)
 
             if photo == nil {
                 captureControls
             } else {
                 // Figma 에 찍은 뒤 화면이 없어서 '다시 찍기 / 올리기' 두 버튼으로 정했어요.
+                // 얼굴을 찾는 동안은 못 올려요("모두 가리기"인데 찾기 전에 원본이 올라가지 않게)
+                let detecting = faceBlur?.detecting == true
                 HStack(spacing: 8) {
-                    HButton("다시 찍기", kind: .secondary) { photo = nil }
+                    HButton("다시 찍기", kind: .secondary) { choose(nil) }
                         .disabled(isSubmitting)
-                    HButton(isSubmitting ? "올리는 중..." : "올리기", action: submit)
-                        .disabled(isSubmitting)
+                    HButton(isSubmitting ? "올리는 중..." : detecting ? "얼굴 찾는 중..." : "올리기", action: submit)
+                        .disabled(isSubmitting || detecting)
                 }
             }
         }
@@ -49,6 +59,10 @@ struct PhotoMissionView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .background(.bg)
         .task { await camera.start() }
+        .task(id: faceBlur.map { ObjectIdentifier($0) }) {
+            guard let faceBlur, let photo else { return }
+            await faceBlur.start(photo: photo, detector: VisionFaceDetector())
+        }
         .onDisappear { camera.stop() }
         .onChange(of: albumItem) { _, item in
             Task { await loadAlbumPhoto(item) }
@@ -61,9 +75,13 @@ struct PhotoMissionView: View {
         return ZStack {
             shape.fill(.surfaceStrong)
             if let photo {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFill()
+                if let faceBlur, faceBlur.enabled {
+                    FaceBlurPhoto(photo: photo, editor: faceBlur)
+                } else {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                }
             } else if camera.isAvailable {
                 CameraPreview(session: camera.session)
                     // 두 손가락 핀치로 확대·축소
@@ -126,7 +144,7 @@ struct PhotoMissionView: View {
             Button {
                 Task {
                     if let image = await camera.capture() {
-                        photo = image.croppedToThreeByFour()
+                        choose(image.croppedToThreeByFour())
                     }
                 }
             } label: {
@@ -156,11 +174,27 @@ struct PhotoMissionView: View {
         .padding(.horizontal, 20)
     }
 
+    /// 사진이 정해지면 얼굴 가리기 편집을 새로 시작해요. 기본 모드는 지금 "사진 설정"과 틀로 정해요.
+    private func choose(_ image: UIImage?) {
+        photo = image
+        faceBlur = image.map { _ in
+            FaceBlurEditor(mode: blurModeFor(template: template, choice: PhotoPrefs.shared.blurChoice))
+        }
+    }
+
     private func submit() {
-        guard !isSubmitting, let photo else { return }
+        guard !isSubmitting, let photo, faceBlur?.detecting != true else { return }
         isSubmitting = true
+        let hidden = faceBlur?.selected ?? []
+        let editor = faceBlur
         Task {
-            let jpeg = await Task.detached { photo.jpegData(compressionQuality: 0.85) }.value
+            let jpeg: Data?
+            if let editor, !hidden.isEmpty {
+                // 가린 곳이 있으면 모자이크를 픽셀에 넣은 그림만 올려요. 만들지 못하면 원본을 대신 올리지 않아요.
+                jpeg = await editor.blurredJPEG(regions: hidden)
+            } else {
+                jpeg = await Task.detached { photo.jpegData(compressionQuality: 0.85) }.value
+            }
             if let jpeg, await onSubmit(.image(jpeg, fileExtension: "jpg")) { return }
             isSubmitting = false
         }
@@ -170,7 +204,7 @@ struct PhotoMissionView: View {
         guard let item,
               let data = try? await item.loadTransferable(type: Data.self),
               let image = UIImage(data: data) else { return }
-        photo = image.croppedToThreeByFour()
+        choose(image.croppedToThreeByFour())
         albumItem = nil
     }
 }

@@ -12,6 +12,8 @@ enum MyPageRoute: Hashable {
     case withdraw
     /// 지난 미션 찾기 (TODO_4/I2)
     case search
+    /// 사진 설정 — 얼굴 가리기 기본값 (TODO_4/I3)
+    case photoSettings
     /// 개발자 모드에서만 열려요.
     case devTools
 }
@@ -33,6 +35,7 @@ struct MyPageDestination: View {
         case .licenses: LicensesView()
         case .withdraw: WithdrawView()
         case .search: SearchView(repository: services.search, path: $path)
+        case .photoSettings: PhotoSettingsView()
         case .devTools: DevToolsView(path: $path)
         }
     }
@@ -269,6 +272,7 @@ struct MyPageView: View {
         VStack(spacing: 0) {
             HListRow("지난 미션 찾기", height: 48) { path.append(.myPage(.search)) }
             HListRow("알림 설정", height: 48) { path.append(.myPage(.notifications)) }
+            HListRow("사진 설정", height: 48) { path.append(.myPage(.photoSettings)) }
             HListRow("유저 정보", height: 48) { path.append(.myPage(.userInfo)) }
             HListRow("앱 정보", height: 48) { path.append(.myPage(.appInfo)) }
             HListRow("이용약관", height: 48) { openedLink = WebLink(url: AppLinks.termsOfService) }

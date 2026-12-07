@@ -25,7 +25,7 @@ struct MissionPerformView: View {
         Group {
             switch type {
             case .draw: DrawMissionView(topic: topic, template: template, spec: spec, onSubmit: submit)
-            case .photo: PhotoMissionView(topic: topic, onSubmit: submit)
+            case .photo: PhotoMissionView(topic: topic, template: template, onSubmit: submit)
             case .write:
                 switch template {
                 case MissionTemplates.textOneWord: OneWordMissionView(topic: topic, onSubmit: submit)
