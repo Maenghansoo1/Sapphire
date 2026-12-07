@@ -1,0 +1,69 @@
+# iOS 빌드·단위 테스트 — Mac 없이 컴파일·HAWETests 를 시뮬레이터로 확인해요.
+# ios/ 가 바뀐 푸시·PR 에서 돌고, Actions 탭에서 직접 돌릴 수도 있어요. (공개 저장소라 macOS 러너도 무료)
+name: iOS 빌드·테스트
+
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios-ci.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios-ci.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 고르기 (설치된 정식 버전 중 최신)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: 프로젝트 만들기
+        run: |
+          brew install xcodegen
+          cp Config.example.xcconfig Config.xcconfig
+          xcodegen generate
+      - name: 시뮬레이터 고르기
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+          for runtime in sorted(devices, key=version, reverse=True):
+              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+              if "iOS" in runtime and phones:
+                  print(phones[0]["udid"]); break
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$UDID"
+      - name: 빌드·테스트
+        run: |
+          set -o pipefail
+          xcodebuild test -project HAWE.xcodeproj -scheme HAWE -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E 'error:|warning: unreachable|Test Suite|Executed|\*\* ' || true
+          grep -q '\*\* TEST SUCCEEDED \*\*' build.log
+      - name: 실패 위치를 화면에 표시
+        if: failure()
+        run: |
+          grep -E ': error: ' build.log | sort -u | head -45 | while IFS= read -r line; do
+            echo "::error title=iOS::${line#"$GITHUB_WORKSPACE/"}"
+          done
+      - name: 빌드 기록 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-log
+          path: ios/build.log
+          if-no-files-found: ignore
