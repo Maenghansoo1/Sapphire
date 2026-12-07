@@ -15,6 +15,7 @@ import com.sapphire.hawe.reaction.dto.ReactionsResponse;
 import com.sapphire.hawe.submission.dto.SubmissionResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,9 +28,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 개발자 도구 — 운영 배포 시 제거/차단 필요. */
+/** 개발자 도구. hawe.dev.enabled=true 일 때만 등록된다(운영 서버에서는 끈다). SecurityConfig 도 같은 값으로 막는다. */
 @RestController
 @RequestMapping("/api/dev")
+@ConditionalOnProperty(name = "hawe.dev.enabled", havingValue = "true")
 public class DevController {
     private final DevClockService clock;
     private final DevMissionService missions;
