@@ -1,0 +1,79 @@
+# 서버 테스트 — GitHub Actions 안의 일회용 MariaDB 에서 ./mvnw test 를 돌려요.
+# Flyway 가 src/main/resources/db/migration 을 빈 DB 에 적용할 뿐, 마이그레이션 파일과 팀 DB 는 건드리지 않아요.
+name: 서버 테스트
+
+on:
+  push:
+    paths: ['src/**', 'pom.xml', '.mvn/**', 'mvnw', '.github/workflows/backend-ci.yml']
+  pull_request:
+    paths: ['src/**', 'pom.xml', '.mvn/**', 'mvnw', '.github/workflows/backend-ci.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_DATABASE: hawe
+          MARIADB_USER: hawe
+          MARIADB_PASSWORD: hawe-ci
+          MARIADB_ROOT_PASSWORD: root-ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    env:
+      # CI 전용 값(일회용 DB·토큰). 실제 서버 비밀값이 아니에요.
+      DB_USERNAME: hawe
+      DB_PASSWORD: hawe-ci
+      JWT_SECRET: ci-only-jwt-secret-for-throwaway-tests-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: 테스트
+        run: |
+          set -o pipefail
+          ./mvnw -B test 2>&1 | tee build.log
+      - name: 결과 요약
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          total = failed = skipped = 0
+          failures = []
+          for path in glob.glob('target/surefire-reports/TEST-*.xml'):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  total += 1
+                  skipped += 1 if case.find('skipped') is not None else 0
+                  problem = case.find('failure') if case.find('failure') is not None else case.find('error')
+                  if problem is not None:
+                      failed += 1
+                      message = (problem.get('message') or problem.text or '').strip().splitlines()
+                      failures.append(f"{case.get('classname').rsplit('.', 1)[-1]}.{case.get('name')}: {message[0][:250] if message else ''}")
+          print(f"::notice title=서버 테스트 요약::{total}개 실행, 실패 {failed}, 건너뜀 {skipped}")
+          for line in failures[:40]:
+              print(f"::error title=서버 테스트 실패::{line}")
+          PY
+          grep -E '^\[ERROR\] .*\.java:\[[0-9]+' build.log | sort -u | head -30 | while IFS= read -r line; do
+            echo "::error title=Java 컴파일::${line#\[ERROR\] }"
+          done || true
+      - name: 테스트 보고서 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            target/surefire-reports
+            build.log
+          if-no-files-found: ignore
