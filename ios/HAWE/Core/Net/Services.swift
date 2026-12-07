@@ -12,6 +12,7 @@ final class Services {
     @ObservationIgnored let calendar: CalendarRepository
     @ObservationIgnored let insights: InsightRepository
     @ObservationIgnored let notifications: NotificationRepository
+    @ObservationIgnored let search: SearchRepository
     @ObservationIgnored let dev: DevRepository
     @ObservationIgnored let tokens: TokenStore
     @ObservationIgnored let baseURL: URL
@@ -28,6 +29,7 @@ final class Services {
         calendar = CalendarRepository(api: api)
         insights = InsightRepository(api: api)
         notifications = NotificationRepository(api: api)
+        search = SearchRepository(api: api)
         dev = DevRepository(api: api)
     }
 

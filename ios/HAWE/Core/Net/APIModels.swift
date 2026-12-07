@@ -414,6 +414,25 @@ struct InsightReactedDTO: Decodable {
     let topSticker: String?
 }
 
+// MARK: - 지난 미션 검색
+
+struct MissionSearchDTO: Decodable {
+    let missionId: Int
+    let groupId: Int
+    let groupName: String?
+    let content: String
+    let template: String?
+    let missionDate: String
+    let matchedTerms: [MatchedTermDTO]?
+    let expanded: Bool?
+    let submitted: Bool?
+}
+
+struct MatchedTermDTO: Decodable {
+    let term: String
+    let viaExpansion: Bool?
+}
+
 // MARK: - 개발자 API (`/api/dev`, 개발 서버에서만 열려요)
 
 struct DevClockStatusDTO: Decodable {

@@ -10,6 +10,8 @@ enum MyPageRoute: Hashable {
     case appInfo
     case licenses
     case withdraw
+    /// 지난 미션 찾기 (TODO_4/I2)
+    case search
     /// 개발자 모드에서만 열려요.
     case devTools
 }
@@ -18,6 +20,7 @@ enum MyPageRoute: Hashable {
 struct MyPageDestination: View {
     let route: MyPageRoute
     @Binding var path: [MainRoute]
+    @Environment(Services.self) private var services
 
     var body: some View {
         switch route {
@@ -29,6 +32,7 @@ struct MyPageDestination: View {
         case .appInfo: AppInfoView(path: $path)
         case .licenses: LicensesView()
         case .withdraw: WithdrawView()
+        case .search: SearchView(repository: services.search, path: $path)
         case .devTools: DevToolsView(path: $path)
         }
     }
@@ -263,6 +267,7 @@ struct MyPageView: View {
     /// 목록 줄 48
     private var menu: some View {
         VStack(spacing: 0) {
+            HListRow("지난 미션 찾기", height: 48) { path.append(.myPage(.search)) }
             HListRow("알림 설정", height: 48) { path.append(.myPage(.notifications)) }
             HListRow("유저 정보", height: 48) { path.append(.myPage(.userInfo)) }
             HListRow("앱 정보", height: 48) { path.append(.myPage(.appInfo)) }
