@@ -20,8 +20,9 @@ class GroupRepositoryTest {
                 override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                     "/api/groups/7" -> response(detail)
                     "/api/groups/7/members?page=0&size=100" -> response("""{"content":[
-                        {"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","hasGroupProfile":true,"submissionCountThisMonth":4,"stampedToday":true},
-                        {"userId":8,"nickname":"me","characterKey":"mongsil","role":"member","hasGroupProfile":false}]}""")
+                        {"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","hasGroupProfile":true,"submissionCountThisMonth":4,"stampedToday":true,
+                         "featuredBadge":{"code":"STREAK_30","name":"30일 연속","tier":"RARE","imageKey":"streak_30"}},
+                        {"userId":8,"nickname":"me","characterKey":"mongsil","role":"member","hasGroupProfile":false,"featuredBadge":null}]}""")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -32,6 +33,10 @@ class GroupRepositoryTest {
             assertEquals(true, group.members.first().stampedToday)
             assertNull(group.members.last().monthlySubmissionCount)
             assertNull(group.members.last().stampedToday)
+            // 대표 배지(TODO_4/A1): 있으면 이름·등급, null 이거나 필드가 없으면 표시 안 함
+            assertEquals(com.sapphire.hawe.core.model.FeaturedBadge("STREAK_30", "30일 연속",
+                com.sapphire.hawe.core.model.BadgeTier.RARE, "streak_30"), group.members.first().featuredBadge)
+            assertNull(group.members.last().featuredBadge)
         }
     }
 

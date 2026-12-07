@@ -1,0 +1,6 @@
+<!-- 임시 이미지: Figma 디자인 확정 시 교체 (업적 — 메달) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#000000" android:fillType="evenOdd"
+        android:pathData="M7,2h4l1,3 1,-3h4l-3.2,6.4A6,6 0,1 1,10.2 8.4L7,2zM12,10a4,4 0,1 0,0 8a4,4 0,1 0,0 -8z" />
+</vector>

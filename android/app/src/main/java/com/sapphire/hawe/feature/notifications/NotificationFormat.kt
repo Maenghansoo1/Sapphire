@@ -16,8 +16,13 @@ fun notificationText(notification: AppNotification): String {
         NotificationType.COMMENT -> "$name 내 작품에 댓글을 남겼어요"
         NotificationType.MENTION -> "$name 댓글에서 나를 불렀어요"
         NotificationType.REACTION -> "$name 내 작품에 반응을 남겼어요"
+        NotificationType.BADGE -> "새 업적을 달성했어요"
     }
 }
+
+/** 문장 아래 작은 줄의 앞부분 — 그룹 알림은 그룹 이름, 업적 알림은 "업적" */
+fun notificationSource(notification: AppNotification): String =
+    if (notification.type == NotificationType.BADGE) "업적" else notification.groupName
 
 /** 아바타 오른쪽 아래에 붙는 종류 표시. */
 fun notificationBadgeIcon(type: NotificationType): HIcon = when (type) {
@@ -25,6 +30,7 @@ fun notificationBadgeIcon(type: NotificationType): HIcon = when (type) {
     NotificationType.POKE -> HIcon.BELL
     NotificationType.COMMENT, NotificationType.MENTION -> HIcon.COMMENT
     NotificationType.REACTION -> HIcon.HEART_FILL
+    NotificationType.BADGE -> HIcon.BADGE_TEMP
 }
 
 enum class NotificationSection(val title: String) { TODAY("오늘"), EARLIER("이전") }
@@ -40,18 +46,22 @@ fun notificationSections(items: List<AppNotification>, now: Instant): List<Pair<
 sealed interface NotificationTarget {
     data class Mission(val groupId: Long) : NotificationTarget
     data class Results(val groupId: Long, val missionId: Long) : NotificationTarget
+    /** 업적 화면 — [code] 가 있으면 그 업적 상세를 바로 열어요 */
+    data class Achievement(val code: String?) : NotificationTarget
     /** 나간 그룹 등 열 수 없는 알림 */
     data object Missing : NotificationTarget
 }
 
 /**
  * 누르면 갈 곳 (CONTRACT §8-3 이동 규칙): 미션 도착·콕은 그 그룹 05 화면,
- * 댓글·멘션·반응은 내가 그 미션을 냈으면 결과 화면, 아니면 05 화면.
+ * 댓글·멘션·반응은 내가 그 미션을 냈으면 결과 화면, 아니면 05 화면. 업적 알림은 업적 화면(그 업적 상세).
  */
 fun notificationTarget(notification: AppNotification, groupExists: Boolean, canOpenResults: Boolean): NotificationTarget {
-    if (!groupExists) return NotificationTarget.Missing
+    if (notification.type == NotificationType.BADGE) return NotificationTarget.Achievement(notification.badgeCode)
+    val groupId = notification.groupId
+    if (groupId == null || !groupExists) return NotificationTarget.Missing
     val missionId = notification.missionId
     val aboutMyWork = notification.type in setOf(NotificationType.COMMENT, NotificationType.MENTION, NotificationType.REACTION)
-    return if (aboutMyWork && missionId != null && canOpenResults) NotificationTarget.Results(notification.groupId, missionId)
-        else NotificationTarget.Mission(notification.groupId)
+    return if (aboutMyWork && missionId != null && canOpenResults) NotificationTarget.Results(groupId, missionId)
+        else NotificationTarget.Mission(groupId)
 }

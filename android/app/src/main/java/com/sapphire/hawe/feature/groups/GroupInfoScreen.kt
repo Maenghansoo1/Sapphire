@@ -40,6 +40,8 @@ import com.sapphire.hawe.core.COMING_SOON
 import com.sapphire.hawe.core.net.ApiException
 import com.sapphire.hawe.core.net.GroupRepository
 import com.sapphire.hawe.core.net.toUserMessage
+import com.sapphire.hawe.feature.achievements.BadgeMedal
+import com.sapphire.hawe.feature.achievements.featuredBadgeLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -124,6 +126,13 @@ fun GroupInfoScreen(id: Long, store: DataStore, groups: GroupRepository, session
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(member.displayed.nickname, style = HType.plex(15, FontWeight.Medium), color = HColors.ink,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // 대표 배지(TODO_4/A1): 누르면 열리는 프로필 시트에 이름·등급이 나와요
+                            member.featuredBadge?.let { badge ->
+                                val label = "대표 업적 ${featuredBadgeLabel(badge)}"
+                                Box(Modifier.semantics { contentDescription = label }) {
+                                    BadgeMedal(badge.imageKey, badge.tier, earned = true, size = 20.dp)
+                                }
+                            }
                             memberBadge(member)?.let {
                                 Text(it, style = HType.caption12, color = HColors.textSecondary, maxLines = 1)
                             }
@@ -236,6 +245,13 @@ private fun MemberInfoSheet(member: GroupMember, onDismiss: () -> Unit) {
             Text(member.displayed.nickname, style = HType.plex(20, FontWeight.Bold), color = HColors.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             memberBadge(member)?.let { Text(it, style = HType.caption13, color = HColors.textSecondary) }
+            member.featuredBadge?.let { badge ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BadgeMedal(badge.imageKey, badge.tier, earned = true, size = 24.dp)
+                    Text(featuredBadgeLabel(badge), style = HType.caption13, color = HColors.textBody, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 MemberStatRow("이번 달 제출", member.monthlySubmissionCount?.let { "${it}회" } ?: "-")
                 MemberStatRow("오늘 제출", member.stampedToday?.let { if (it) "완료" else "아직" } ?: "-")

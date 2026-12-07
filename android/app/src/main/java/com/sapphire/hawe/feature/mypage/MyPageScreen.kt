@@ -25,12 +25,14 @@ import com.sapphire.hawe.core.dev.DevMode
 import com.sapphire.hawe.core.dev.DevFaults
 import com.sapphire.hawe.core.model.ActivityStats
 import com.sapphire.hawe.core.model.MissionType
+import com.sapphire.hawe.core.net.BadgeRepository
 import com.sapphire.hawe.core.net.CalendarRepository
 import com.sapphire.hawe.core.net.DevRepository
 import com.sapphire.hawe.core.net.DevUser
 import com.sapphire.hawe.designsystem.components.*
 import com.sapphire.hawe.designsystem.layout.ctaBottomPadding
 import com.sapphire.hawe.designsystem.tokens.*
+import com.sapphire.hawe.feature.achievements.earnedSummary
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -46,6 +48,7 @@ fun rememberAppVersionName(): String {
 fun MyPageScreen(session: AppSession, store: DataStore, calendar: CalendarRepository, onBack: () -> Unit,
     onProfileEdit: () -> Unit, onNotifications: () -> Unit, onUserInfo: () -> Unit,
     onAppInfo: () -> Unit, onWithdraw: () -> Unit, onPhotoSettings: () -> Unit = {}, onSearch: (() -> Unit)? = null,
+    badges: BadgeRepository? = null, onAchievements: (() -> Unit)? = null,
     dev: DevRepository? = null,
     onDevTools: () -> Unit = {}, onSwitchUser: (Long) -> Unit = {}, switchBusy: Boolean = false,
     switchMessage: String? = null, onSwitchMessageShown: () -> Unit = {}) {
@@ -77,6 +80,15 @@ fun MyPageScreen(session: AppSession, store: DataStore, calendar: CalendarReposi
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             if (store.stats == null) toast.show("활동 요약을 불러오지 못했어요")
+        }
+    }
+    // 업적 3 / 13 (TODO_4/A1). 못 불러오면 숫자 없이 보여요
+    var achievementSummary by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(badges) {
+        if (badges != null) try {
+            achievementSummary = earnedSummary(badges.catalog())
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
         }
     }
     val stats = store.stats
@@ -116,6 +128,7 @@ fun MyPageScreen(session: AppSession, store: DataStore, calendar: CalendarReposi
                 }
             }
             Column(Modifier.padding(top = 18.dp)) {
+                onAchievements?.let { HListRow("업적", height = 48.dp, value = achievementSummary, onClick = it) }
                 onSearch?.let { HListRow("지난 미션 찾기", height = 48.dp, onClick = it) }
                 HListRow("알림 설정", height = 48.dp, onClick = onNotifications)
                 HListRow("사진 설정", height = 48.dp, onClick = onPhotoSettings)

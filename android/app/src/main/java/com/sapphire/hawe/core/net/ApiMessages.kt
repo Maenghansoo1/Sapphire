@@ -21,6 +21,7 @@ fun Throwable.toUserMessage(): String = when (this) {
         "OWNER_MUST_TRANSFER" -> "다른 멤버가 있는 그룹의 그룹장이에요. 먼저 그룹장을 넘기고 탈퇴해 주세요"
         "FILE_TOO_LARGE" -> "사진 용량이 너무 커요 (10MB 이하)"
         "UNSUPPORTED_FILE_TYPE" -> "지원하지 않는 사진 형식이에요"
+        "BADGE_NOT_EARNED" -> "아직 받지 않은 업적이에요"
         else -> "잠시 후 다시 시도해 주세요"
     }
     else -> "잠시 후 다시 시도해 주세요"

@@ -23,7 +23,7 @@ class NotificationRepositoryTest {
                 {"id":3,"type":"hug","groupId":3,"createdAt":"2026-10-19T09:00:00+09:00"}],
                 "page":0,"size":50,"totalPages":1,"totalElements":3}"""))
             val items = NotificationRepository(ApiClient(server.url("/").toString(), InMemoryTokenStore())).list()
-            assertEquals("/api/notifications?page=0&size=50", server.takeRequest().path)
+            assertEquals("/api/notifications?page=0&size=50&includeBadge=true", server.takeRequest().path)
             assertEquals(listOf(1L, 2L), items.map { it.id })
             val poke = items[0]
             assertEquals(NotificationType.POKE, poke.type)
@@ -33,6 +33,27 @@ class NotificationRepositoryTest {
             assertFalse(poke.isRead)
             assertNull(items[1].from)
             assertNull(items[1].body)
+        }
+    }
+
+    @Test fun badgeNotificationsHaveNoGroupAndBrokenRowsAreSkipped() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"content":[
+                {"id":4,"type":"badge","groupId":null,"groupName":null,"fromUser":null,"missionId":null,
+                 "body":"새 업적을 달성했어요: 첫 제출","isRead":false,"createdAt":"2026-11-03T21:10:00+09:00",
+                 "badgeCode":"FIRST_SUBMISSION"},
+                {"id":5,"type":"poke","createdAt":"2026-11-03T21:10:00+09:00"},
+                {"id":6,"type":"topic","groupId":3,"createdAt":"어제"},
+                {"id":7,"type":"cheer","createdAt":"2026-11-03T21:10:00+09:00"}],
+                "page":0,"size":50,"totalPages":1,"totalElements":4}"""))
+            val items = NotificationRepository(ApiClient(server.url("/").toString(), InMemoryTokenStore())).list()
+            // 그룹이 없어도 되는 건 업적 알림뿐 · 시각을 못 읽는 항목 · 모르는 종류는 빼요(목록은 깨지지 않아요)
+            assertEquals(listOf(4L), items.map { it.id })
+            val badge = items.single()
+            assertEquals(NotificationType.BADGE, badge.type)
+            assertNull(badge.groupId)
+            assertEquals("FIRST_SUBMISSION", badge.badgeCode)
+            assertEquals("새 업적을 달성했어요: 첫 제출", badge.body)
         }
     }
 

@@ -125,5 +125,6 @@ class GroupRepository(private val api: ApiClient) {
         GroupMember(userId, Profile(api.avatarOf(characterKey, profileImageUrl), nickname),
             groupProfile = if (hasGroupProfile) Profile(api.avatarOf(characterKey, profileImageUrl), nickname) else null,
             isMe = userId == myUserId, isOwner = userId == ownerId || role == "owner",
-            monthlySubmissionCount = submissionCountThisMonth, stampedToday = stampedToday)
+            monthlySubmissionCount = submissionCountThisMonth, stampedToday = stampedToday,
+            featuredBadge = featuredBadge?.toModel())
 }

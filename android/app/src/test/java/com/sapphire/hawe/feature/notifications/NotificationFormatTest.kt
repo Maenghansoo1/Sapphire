@@ -26,6 +26,19 @@ class NotificationFormatTest {
         assertEquals("서버 문장", notificationText(item(NotificationType.POKE, body = "서버 문장")))
     }
 
+    @Test fun badgeNotificationsOpenAchievements() {
+        val badge = AppNotification(9, NotificationType.BADGE, null, "", null, null, null, null, false, now, "STREAK_7")
+        assertEquals("새 업적을 달성했어요", notificationText(badge))
+        assertEquals("업적", notificationSource(badge))
+        assertEquals("컴공 동기", notificationSource(item(NotificationType.POKE)))
+        assertEquals(HIcon.BADGE_TEMP, notificationBadgeIcon(NotificationType.BADGE))
+        // 그룹이 없어도 업적 화면(그 업적 상세)으로 가요
+        assertEquals(NotificationTarget.Achievement("STREAK_7"), notificationTarget(badge, groupExists = false, canOpenResults = false))
+        assertEquals(NotificationTarget.Achievement(null), notificationTarget(badge.copy(badgeCode = null), false, false))
+        // 그룹 알림인데 그룹 번호가 없으면 열 수 없어요
+        assertEquals(NotificationTarget.Missing, notificationTarget(item(NotificationType.POKE).copy(groupId = null), true, true))
+    }
+
     @Test fun targetFollowsContractRules() {
         assertEquals(NotificationTarget.Missing, notificationTarget(item(NotificationType.POKE), false, true))
         assertEquals(NotificationTarget.Mission(3), notificationTarget(item(NotificationType.POKE), true, true))
