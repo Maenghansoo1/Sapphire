@@ -3,6 +3,7 @@ package com.sapphire.hawe.submission.service;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.*;
 class TopicFitIntegrationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired SubmissionService submissions;
     @MockitoBean VisionClient client;
 
@@ -51,12 +53,12 @@ class TopicFitIntegrationTests {
                     Integer.class, created.id()) == 0) Thread.sleep(50);
             assertEquals("DONE", jdbc.queryForObject(
                     "SELECT status FROM submission_ai_reviews WHERE submission_id=?", String.class, created.id()));
-            groups.leaveGroup(userId, groupId, null);
+            memberships.leaveGroup(userId, groupId, null);
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM submission_ai_reviews WHERE submission_id=?",
                     Integer.class, created.id()));
             groupId = null;
         } finally {
-            if (groupId != null) groups.leaveGroup(userId, groupId, null);
+            if (groupId != null) memberships.leaveGroup(userId, groupId, null);
             jdbc.update("DELETE FROM users WHERE id=?", userId);
         }
     }

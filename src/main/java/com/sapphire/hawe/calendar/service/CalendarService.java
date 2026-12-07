@@ -11,9 +11,7 @@ import com.sapphire.hawe.calendar.dto.CalendarResponse;
 import com.sapphire.hawe.calendar.dto.MyStatsResponse;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
-import com.sapphire.hawe.group.dao.GroupMapper;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.domain.MissionTemplate;
 import org.springframework.stereotype.Service;
 
@@ -33,23 +31,15 @@ public class CalendarService {
     private static final List<String> MEDIA = List.of("DRAW", "PHOTO", "TEXT");
 
     private final CalendarMapper calendarMapper;
-    private final GroupMapper groupMapper;
-    private final GroupMemberMapper groupMemberMapper;
+    private final GroupAccessGuard guard;
 
-    public CalendarService(CalendarMapper calendarMapper, GroupMapper groupMapper,
-            GroupMemberMapper groupMemberMapper) {
+    public CalendarService(CalendarMapper calendarMapper, GroupAccessGuard guard) {
         this.calendarMapper = calendarMapper;
-        this.groupMapper = groupMapper;
-        this.groupMemberMapper = groupMemberMapper;
+        this.guard = guard;
     }
 
     public CalendarResponse getCalendar(Long userId, Long groupId, YearMonth month) {
-        if (groupMapper.findById(groupId) == null) {
-            throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        }
-        if (!groupMemberMapper.existsByGroupIdAndUserId(groupId, userId)) {
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
-        }
+        guard.requireGroupAndMember(groupId, userId);
 
         List<CalendarMissionRow> rows = calendarMapper.findMissionsInMonth(groupId, userId,
                 month.atDay(1), month.atEndOfMonth());

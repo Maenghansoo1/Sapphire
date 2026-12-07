@@ -34,7 +34,7 @@ class MissionTemplateTests {
 
     @Test
     void listTemplatesWrapsCatalogInContent() throws Exception {
-        MissionService service = new MissionService(null, null, null, null, null,
+        MissionService service = new MissionService(null, null, null, null,
                 new MissionProperties(LocalTime.of(9, 0), LocalTime.of(23, 0), 5, MissionTemplateSelector.MVP_POOL), new ObjectMapper(), null);
         var response = service.listTemplates();
         assertEquals(10, response.content().size());

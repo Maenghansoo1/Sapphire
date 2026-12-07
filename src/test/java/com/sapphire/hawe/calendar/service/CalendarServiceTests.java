@@ -11,6 +11,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
 import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.group.service.GroupErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,7 @@ class CalendarServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new CalendarService(calendarMapper, groupMapper, groupMemberMapper);
+        service = new CalendarService(calendarMapper, new GroupAccessGuard(groupMapper, groupMemberMapper));
     }
 
     @Test

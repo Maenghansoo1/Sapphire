@@ -5,7 +5,7 @@ import com.sapphire.hawe.auth.domain.User;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.service.GroupErrorCode;
-import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.notification.dao.NotificationMapper;
 import com.sapphire.hawe.withdraw.dao.WithdrawMapper;
 import java.util.List;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.*;
 class WithdrawServiceTests {
     UserMapper users = mock(UserMapper.class);
     WithdrawMapper mapper = mock(WithdrawMapper.class);
-    GroupService groups = mock(GroupService.class);
+    MembershipService groups = mock(MembershipService.class);
     FileStorage storage = mock(FileStorage.class);
     NotificationMapper notifications = mock(NotificationMapper.class);
     WithdrawService service = new WithdrawService(users, mapper, groups, storage, notifications);

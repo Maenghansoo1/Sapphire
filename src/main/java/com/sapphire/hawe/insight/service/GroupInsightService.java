@@ -5,9 +5,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.exception.CommonErrorCode;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.global.time.SeoulTime;
-import com.sapphire.hawe.group.dao.GroupMapper;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.insight.dao.InsightMapper;
 import com.sapphire.hawe.insight.dao.InsightRow;
 import com.sapphire.hawe.insight.domain.InsightPayload;
@@ -30,8 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class GroupInsightService {
     private static final Logger log = LoggerFactory.getLogger(GroupInsightService.class);
-    private final GroupMapper groups;
-    private final GroupMemberMapper members;
+    private final GroupAccessGuard guard;
     private final InsightMapper mapper;
     private final InsightGenerator generator;
     private final InsightProperties properties;
@@ -39,10 +36,9 @@ public class GroupInsightService {
     private final ObjectMapper json;
     private final HighlightComposer highlights = new HighlightComposer();
 
-    public GroupInsightService(GroupMapper groups, GroupMemberMapper members, InsightMapper mapper,
+    public GroupInsightService(GroupAccessGuard guard, InsightMapper mapper,
             InsightGenerator generator, InsightProperties properties, FileStorage storage, ObjectMapper json) {
-        this.groups = groups;
-        this.members = members;
+        this.guard = guard;
         this.mapper = mapper;
         this.generator = generator;
         this.properties = properties;
@@ -51,9 +47,7 @@ public class GroupInsightService {
     }
 
     public ResponseEntity<?> get(Long userId, Long groupId, YearMonth requestedMonth) {
-        if (groups.findById(groupId) == null) throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        if (!members.existsByGroupIdAndUserId(groupId, userId))
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
+        guard.requireGroupAndMember(groupId, userId);
         YearMonth current = YearMonth.from(SeoulTime.today());
         YearMonth month = requestedMonth == null ? current : requestedMonth;
         if (month.isAfter(current) || month.isBefore(current.minusMonths(12)))

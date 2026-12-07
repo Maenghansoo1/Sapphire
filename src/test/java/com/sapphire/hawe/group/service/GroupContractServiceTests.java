@@ -52,12 +52,18 @@ class GroupContractServiceTests {
     @Mock AttemptLimiter inviteLimiter;
     @Mock NotificationMapper notifications;
     GroupService service;
+    InviteService inviteService;
+    MembershipService membershipService;
 
     @BeforeEach
     void setUp() {
         service = new GroupService(groups, members, slots,
                 new MissionProperties(LocalTime.of(9, 0), LocalTime.of(23, 0), 5, MissionTemplateSelector.MVP_POOL), "https://hawe.app/invite",
-                missionService, events, storage, inviteLimiter, fileCleanup, notifications);
+                missionService, events, storage, new GroupAccessGuard(groups, members));
+        inviteService = new InviteService(groups, members, "https://hawe.app/invite", storage,
+                inviteLimiter, new GroupAccessGuard(groups, members));
+        membershipService = new MembershipService(groups, members, slots, storage, fileCleanup,
+                notifications, inviteService, new GroupAccessGuard(groups, members));
     }
 
     @Test
@@ -104,14 +110,14 @@ class GroupContractServiceTests {
         Group group = group("COUPLE");
         when(groups.findByInviteCode("K7Q2PX")).thenReturn(group);
         when(members.countByGroupId(11L)).thenReturn(2L);
-        assertCode(GroupErrorCode.GROUP_FULL, () -> service.previewInvite(8L, " k7q2px "));
+        assertCode(GroupErrorCode.GROUP_FULL, () -> inviteService.previewInvite(8L, " k7q2px "));
         when(members.existsByGroupIdAndUserId(11L, 7L)).thenReturn(true);
-        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> service.previewInvite(7L, "K7Q2PX"));
+        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> inviteService.previewInvite(7L, "K7Q2PX"));
         verify(groups, times(2)).findByInviteCode("K7Q2PX");
         verify(groups, never()).findByInviteCode("ABC");
-        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> service.previewInvite(8L, "ABC"));
+        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> inviteService.previewInvite(8L, "ABC"));
         when(groups.findByInviteCodeForUpdate("K7Q2PX")).thenReturn(group);
-        assertCode(GroupErrorCode.GROUP_FULL, () -> service.join(8L, new JoinRequest(" k7q2px ")));
+        assertCode(GroupErrorCode.GROUP_FULL, () -> membershipService.join(8L, new JoinRequest(" k7q2px ")));
         verify(groups).findByInviteCodeForUpdate("K7Q2PX");
     }
 
@@ -126,7 +132,7 @@ class GroupContractServiceTests {
         preview.setNickname("Owner");
         preview.setCharacterKey("mongsil");
         when(groups.findMemberPreviewsByGroupIds(List.of(11L))).thenReturn(List.of(preview));
-        var result = service.previewInvite(8L, " k7q2px ");
+        var result = inviteService.previewInvite(8L, " k7q2px ");
         assertEquals(1, result.memberCount());
         assertEquals("mongsil", result.members().getFirst().characterKey());
         GroupSummaryRow row = new GroupSummaryRow();
@@ -167,22 +173,22 @@ class GroupContractServiceTests {
         Group group = group("FRIEND");
         when(groups.findByInviteCodeForUpdate("K7Q2PX")).thenReturn(group);
         when(members.countByGroupId(11L)).thenReturn(5L);
-        assertEquals(11L, service.join(8L, new JoinRequest("k7q2px")).groupId());
+        assertEquals(11L, membershipService.join(8L, new JoinRequest("k7q2px")).groupId());
         verify(members).insert(argThat(member -> member.getGroupId().equals(11L)
                 && GroupMember.ROLE_MEMBER.equals(member.getRole())));
         doThrow(new DuplicateKeyException("duplicate")).when(members).insert(any(GroupMember.class));
-        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> service.join(8L, new JoinRequest("K7Q2PX")));
+        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> membershipService.join(8L, new JoinRequest("K7Q2PX")));
         verify(groups, times(2)).findByInviteCodeForUpdate("K7Q2PX");
     }
 
     @Test
     void reissueRequiresGroupMembershipAndOwnership() {
-        assertCode(GroupErrorCode.GROUP_NOT_FOUND, () -> service.reissueInviteCode(7L, 11L));
+        assertCode(GroupErrorCode.GROUP_NOT_FOUND, () -> inviteService.reissueInviteCode(7L, 11L));
         Group group = group("FRIEND");
         when(groups.findByIdForUpdate(11L)).thenReturn(group);
-        assertCode(GroupErrorCode.NOT_GROUP_MEMBER, () -> service.reissueInviteCode(8L, 11L));
+        assertCode(GroupErrorCode.NOT_GROUP_MEMBER, () -> inviteService.reissueInviteCode(8L, 11L));
         when(members.existsByGroupIdAndUserId(11L, 8L)).thenReturn(true);
-        assertCode(GroupErrorCode.NOT_GROUP_OWNER, () -> service.reissueInviteCode(8L, 11L));
+        assertCode(GroupErrorCode.NOT_GROUP_OWNER, () -> inviteService.reissueInviteCode(8L, 11L));
         verify(groups, never()).updateInviteCode(any(), any());
     }
 
@@ -195,7 +201,7 @@ class GroupContractServiceTests {
         try (MockedStatic<InviteCodeGenerator> generator = mockStatic(InviteCodeGenerator.class)) {
             generator.when(InviteCodeGenerator::generate)
                     .thenReturn("K7Q2PX", "NEWABC", "NEWDEF");
-            var response = service.reissueInviteCode(7L, 11L);
+            var response = inviteService.reissueInviteCode(7L, 11L);
             assertEquals("NEWDEF", response.inviteCode());
             assertEquals("https://hawe.app/invite/NEWDEF", response.inviteUrl());
             verify(groups, never()).updateInviteCode(11L, "K7Q2PX");
@@ -209,14 +215,14 @@ class GroupContractServiceTests {
         Group group = group("FRIEND");
         when(groups.findByInviteCode("K7Q2PX")).thenReturn(group);
         when(members.existsByGroupIdAndUserId(11L, 8L)).thenReturn(true);
-        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> service.previewInvite(8L, "K7Q2PX"));
+        assertCode(GroupErrorCode.ALREADY_MEMBER, () -> inviteService.previewInvite(8L, "K7Q2PX"));
         verify(inviteLimiter, never()).recordFailure(any());
-        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> service.previewInvite(8L, "BAD"));
+        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> inviteService.previewInvite(8L, "BAD"));
         verify(inviteLimiter).recordFailure(8L);
-        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> service.join(8L, new JoinRequest("BAD")));
+        assertCode(GroupErrorCode.INVITE_NOT_FOUND, () -> membershipService.join(8L, new JoinRequest("BAD")));
         verify(inviteLimiter, times(2)).recordFailure(8L);
         doThrow(new BusinessException(CommonErrorCode.TOO_MANY_REQUESTS)).when(inviteLimiter).check(8L);
-        assertCode(CommonErrorCode.TOO_MANY_REQUESTS, () -> service.previewInvite(8L, "K7Q2PX"));
+        assertCode(CommonErrorCode.TOO_MANY_REQUESTS, () -> inviteService.previewInvite(8L, "K7Q2PX"));
         verify(groups, times(1)).findByInviteCode("K7Q2PX");
         verify(inviteLimiter, times(2)).recordFailure(8L);
     }
@@ -253,13 +259,13 @@ class GroupContractServiceTests {
         when(groups.findByIdForUpdate(11L)).thenReturn(group);
         when(members.findByGroupIdAndUserId(11L, 7L)).thenReturn(owner);
         when(members.countByGroupId(11L)).thenReturn(2L);
-        assertCode(GroupErrorCode.SUCCESSOR_REQUIRED, () -> service.leaveGroup(7L, 11L, null));
-        assertCode(GroupErrorCode.INVALID_SUCCESSOR, () -> service.leaveGroup(7L, 11L, 7L));
-        assertCode(GroupErrorCode.INVALID_SUCCESSOR, () -> service.leaveGroup(7L, 11L, 9L));
+        assertCode(GroupErrorCode.SUCCESSOR_REQUIRED, () -> membershipService.leaveGroup(7L, 11L, null));
+        assertCode(GroupErrorCode.INVALID_SUCCESSOR, () -> membershipService.leaveGroup(7L, 11L, 7L));
+        assertCode(GroupErrorCode.INVALID_SUCCESSOR, () -> membershipService.leaveGroup(7L, 11L, 9L));
         verifyNoInteractions(fileCleanup);
         verify(groups, never()).update(any(Group.class));
         when(members.existsByGroupIdAndUserId(11L, 8L)).thenReturn(true);
-        service.leaveGroup(7L, 11L, 8L);
+        membershipService.leaveGroup(7L, 11L, 8L);
         assertEquals(8L, group.getOwnerId());
         InOrder order = inOrder(groups, members, notifications);
         order.verify(groups).update(group);
@@ -272,11 +278,11 @@ class GroupContractServiceTests {
     @Test
     void ordinaryMemberLeavesWithoutSuccessorAndNonmemberCannotLeave() {
         when(groups.findByIdForUpdate(11L)).thenReturn(group("FRIEND"));
-        assertCode(GroupErrorCode.NOT_GROUP_MEMBER, () -> service.leaveGroup(8L, 11L, null));
+        assertCode(GroupErrorCode.NOT_GROUP_MEMBER, () -> membershipService.leaveGroup(8L, 11L, null));
         GroupMember member = member(GroupMember.ROLE_MEMBER);
         member.setProfileImageUrlOverride("group-profiles/member.jpg");
         when(members.findByGroupIdAndUserId(11L, 8L)).thenReturn(member);
-        service.leaveGroup(8L, 11L, null);
+        membershipService.leaveGroup(8L, 11L, null);
         verify(notifications).deleteByGroupIdAndToUserId(11L, 8L);
         verify(members).deleteByGroupIdAndUserId(11L, 8L);
         verify(fileCleanup).deleteAfterCommit(List.of("group-profiles/member.jpg"));
@@ -288,7 +294,7 @@ class GroupContractServiceTests {
     void memberWithoutGroupPhotoDoesNotScheduleAFile() {
         when(groups.findByIdForUpdate(11L)).thenReturn(group("FRIEND"));
         when(members.findByGroupIdAndUserId(11L, 8L)).thenReturn(member(GroupMember.ROLE_MEMBER));
-        service.leaveGroup(8L, 11L, null);
+        membershipService.leaveGroup(8L, 11L, null);
         verify(fileCleanup).deleteAfterCommit(argThat(keys -> keys.stream().noneMatch(key -> key != null && !key.isBlank())));
         verify(groups, never()).findSubmissionMediaKeysByGroupId(any());
     }
@@ -301,7 +307,7 @@ class GroupContractServiceTests {
         when(groups.findSubmissionMediaKeysByGroupId(11L)).thenReturn(List.of("submissions/photo.jpg"));
         when(groups.findCommentImageKeysByGroupId(11L)).thenReturn(List.of("comments/photo.jpg"));
         when(groups.findGroupProfileImageKeysByGroupId(11L)).thenReturn(List.of("group-profiles/photo.jpg"));
-        service.leaveGroup(7L, 11L, null);
+        membershipService.leaveGroup(7L, 11L, null);
         InOrder order = inOrder(groups, members, slots, fileCleanup, notifications);
         order.verify(notifications).deleteByGroupId(11L);
         order.verify(groups).findSubmissionMediaKeysByGroupId(11L);

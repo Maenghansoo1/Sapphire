@@ -3,6 +3,7 @@ package com.sapphire.hawe.group.dao;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.group.domain.GroupMember;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +24,7 @@ class GroupContractMapperTests {
     @Autowired GroupMapper groups;
     @Autowired GroupMemberMapper members;
     @Autowired GroupService service;
+    @Autowired MembershipService memberships;
 
     @Test
     void inviteCodeIsUniqueAndStartDateRoundTrips() {
@@ -83,7 +85,7 @@ class GroupContractMapperTests {
         jdbc.update("INSERT INTO pokes (from_user_id, to_user_id, group_id, mission_id, type) VALUES (?, ?, ?, ?, 'poke')",
                 owner, other, removed, mission);
 
-        service.leaveGroup(owner, removed, null);
+        memberships.leaveGroup(owner, removed, null);
         assertNull(groups.findById(removed));
         for (String table : List.of("group_members", "group_mission_slots", "missions", "pokes")) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE group_id = ?", Integer.class, removed));
@@ -105,7 +107,7 @@ class GroupContractMapperTests {
         Long groupId = group(owner, "K7Q2PX", "FRIEND", null);
         member(groupId, owner, GroupMember.ROLE_OWNER);
         member(groupId, successor, GroupMember.ROLE_MEMBER);
-        service.leaveGroup(owner, groupId, successor);
+        memberships.leaveGroup(owner, groupId, successor);
         assertEquals(successor, groups.findById(groupId).getOwnerId());
         assertNull(members.findByGroupIdAndUserId(groupId, owner));
         assertEquals(GroupMember.ROLE_OWNER, members.findByGroupIdAndUserId(groupId, successor).getRole());

@@ -2,6 +2,7 @@ package com.sapphire.hawe.search.service;
 
 import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.search.dao.MissionSearchMapper;
 import com.sapphire.hawe.search.dao.MissionSearchRow;
 import com.sapphire.hawe.search.dto.MatchedTerm;
@@ -18,8 +19,7 @@ import static org.mockito.Mockito.*;
 class MissionSearchServiceTests {
     private final MissionSearchMapper mapper = mock(MissionSearchMapper.class);
     private final QueryExpander expander = mock(QueryExpander.class);
-    private final MissionSearchService service = new MissionSearchService(mapper, mock(GroupMapper.class),
-            mock(GroupMemberMapper.class), new SearchTokenizer(), expander, new ObjectMapper());
+    private final MissionSearchService service = new MissionSearchService(mapper, new GroupAccessGuard(mock(GroupMapper.class), mock(GroupMemberMapper.class)), new SearchTokenizer(), expander, new ObjectMapper());
 
     private static MissionSearchRow row(long id, String content, LocalDate date) {
         MissionSearchRow row = new MissionSearchRow();

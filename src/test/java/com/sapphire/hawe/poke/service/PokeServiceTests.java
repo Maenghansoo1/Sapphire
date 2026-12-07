@@ -4,6 +4,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.exception.ErrorCode;
 import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.group.service.GroupErrorCode;
 import com.sapphire.hawe.poke.dao.PokeMapper;
@@ -41,7 +42,7 @@ class PokeServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new PokeService(pokeMapper, groupMapper, groupMemberMapper, events);
+        service = new PokeService(pokeMapper, new GroupAccessGuard(groupMapper, groupMemberMapper), groupMemberMapper, events);
     }
 
     @Test

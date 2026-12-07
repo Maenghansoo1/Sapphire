@@ -5,6 +5,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.submission.service.SubmissionService;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,6 +43,7 @@ class SubmissionControllerTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired JwtTokenProvider tokens;
     @Autowired ObjectMapper json;
     @Autowired SubmissionService submissions;
@@ -94,7 +96,7 @@ class SubmissionControllerTests {
             mvc.perform(get("/files/../application.properties")).andExpect(result ->
                     assertNotEquals(200, result.getResponse().getStatus()));
         } finally {
-            if (groupId != null) groups.leaveGroup(userId, groupId, null);
+            if (groupId != null) memberships.leaveGroup(userId, groupId, null);
             jdbc.update("DELETE FROM users WHERE id = ?", userId);
             if (key != null) Files.deleteIfExists(uploads.resolve(key));
         }
@@ -131,7 +133,7 @@ class SubmissionControllerTests {
                 assertEquals(1, paths.count());
             }
         } finally {
-            if (groupId != null) groups.leaveGroup(userId, groupId, null);
+            if (groupId != null) memberships.leaveGroup(userId, groupId, null);
             jdbc.update("DELETE FROM users WHERE id = ?", userId);
             if (key != null) Files.deleteIfExists(uploads.resolve(key));
         }

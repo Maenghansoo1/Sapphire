@@ -2,9 +2,8 @@ package com.sapphire.hawe.poke.service;
 
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
-import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.poke.dao.PokeMapper;
 import com.sapphire.hawe.poke.domain.Poke;
 import com.sapphire.hawe.poke.domain.PokeSentEvent;
@@ -20,26 +19,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class PokeService {
 
     private final PokeMapper pokeMapper;
-    private final GroupMapper groupMapper;
+    private final GroupAccessGuard guard;
     private final GroupMemberMapper groupMemberMapper;
     private final ApplicationEventPublisher events;
 
-    public PokeService(PokeMapper pokeMapper, GroupMapper groupMapper, GroupMemberMapper groupMemberMapper,
+    public PokeService(PokeMapper pokeMapper, GroupAccessGuard guard, GroupMemberMapper groupMemberMapper,
             ApplicationEventPublisher events) {
         this.pokeMapper = pokeMapper;
-        this.groupMapper = groupMapper;
+        this.guard = guard;
         this.groupMemberMapper = groupMemberMapper;
         this.events = events;
     }
 
     @Transactional
     public PokeResponse sendPoke(Long userId, Long groupId, PokeRequest request) {
-        if (groupMapper.findById(groupId) == null) {
-            throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        }
-        if (!groupMemberMapper.existsByGroupIdAndUserId(groupId, userId)) {
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
-        }
+        guard.requireGroupAndMember(groupId, userId);
 
         Long targetId = request.toUserId();
         if (targetId.equals(userId)) {

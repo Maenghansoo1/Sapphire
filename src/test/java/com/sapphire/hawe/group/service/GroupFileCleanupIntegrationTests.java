@@ -1,5 +1,6 @@
 package com.sapphire.hawe.group.service;
 
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.global.storage.FileStorage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,7 @@ class GroupFileCleanupIntegrationTests {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired FileStorage storage;
 
     @Test void deletingOneGroupRemovesItsThreeFileKindsButKeepsTheOtherGroupsFiles() {
@@ -39,14 +41,14 @@ class GroupFileCleanupIntegrationTests {
             filesForGroup(groupA, ownerA, aSubmission, aComment, aProfile);
             filesForGroup(groupB, ownerB, bSubmission, bComment, bProfile);
 
-            groups.leaveGroup(ownerA, groupA, null);
+            memberships.leaveGroup(ownerA, groupA, null);
 
             for (String key : List.of(aSubmission, aComment, aProfile)) assertFalse(Files.exists(uploads.resolve(key)), key);
             for (String key : List.of(bSubmission, bComment, bProfile)) assertTrue(Files.exists(uploads.resolve(key)), key);
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM `groups` WHERE id=?", Integer.class, groupB));
         } finally {
-            if (exists(groupA)) groups.leaveGroup(ownerA, groupA, null);
-            if (exists(groupB)) groups.leaveGroup(ownerB, groupB, null);
+            if (exists(groupA)) memberships.leaveGroup(ownerA, groupA, null);
+            if (exists(groupB)) memberships.leaveGroup(ownerB, groupB, null);
             jdbc.update("DELETE FROM users WHERE id IN (?,?)", ownerA, ownerB);
             for (String key : keys) storage.delete(key);
         }
@@ -70,14 +72,14 @@ class GroupFileCleanupIntegrationTests {
             jdbc.update("INSERT INTO submissions (mission_id,user_id,media_url) VALUES (?,?,?), (?,?,?)",
                     mission, member, memberWork, mission, owner, ownerWork);
 
-            groups.leaveGroup(member, group, null);
+            memberships.leaveGroup(member, group, null);
             assertFalse(Files.exists(uploads.resolve(memberProfile)));
             assertTrue(Files.exists(uploads.resolve(ownerProfile)));
             assertTrue(Files.exists(uploads.resolve(memberWork)));
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM submissions WHERE mission_id=? AND user_id=?",
                     Integer.class, mission, member));
 
-            groups.leaveGroup(owner, group, successor);
+            memberships.leaveGroup(owner, group, successor);
             assertFalse(Files.exists(uploads.resolve(ownerProfile)));
             assertTrue(Files.exists(uploads.resolve(memberWork)));
             assertTrue(Files.exists(uploads.resolve(ownerWork)));
@@ -135,8 +137,8 @@ class GroupFileCleanupIntegrationTests {
     private void cleanupGroup(Long group) {
         List<Long> ordinary = jdbc.queryForList(
                 "SELECT user_id FROM group_members WHERE group_id=? AND role <> 'owner'", Long.class, group);
-        for (Long user : ordinary) groups.leaveGroup(user, group, null);
+        for (Long user : ordinary) memberships.leaveGroup(user, group, null);
         Long owner = jdbc.queryForObject("SELECT owner_id FROM `groups` WHERE id=?", Long.class, group);
-        groups.leaveGroup(owner, group, null);
+        memberships.leaveGroup(owner, group, null);
     }
 }

@@ -2,9 +2,7 @@ package com.sapphire.hawe.search.service;
 
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.exception.CommonErrorCode;
-import com.sapphire.hawe.group.dao.GroupMapper;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.search.dao.MissionSearchMapper;
 import com.sapphire.hawe.search.dao.MissionSearchRow;
 import com.sapphire.hawe.search.domain.MissionSearchText;
@@ -41,17 +39,15 @@ public class MissionSearchService {
     public static final double EXPANSION_WEIGHT = 0.5;
 
     private final MissionSearchMapper mapper;
-    private final GroupMapper groups;
-    private final GroupMemberMapper members;
+    private final GroupAccessGuard guard;
     private final SearchTokenizer tokenizer;
     private final QueryExpander expander;
     private final ObjectMapper json;
 
-    public MissionSearchService(MissionSearchMapper mapper, GroupMapper groups, GroupMemberMapper members,
+    public MissionSearchService(MissionSearchMapper mapper, GroupAccessGuard guard,
             SearchTokenizer tokenizer, QueryExpander expander, ObjectMapper json) {
         this.mapper = mapper;
-        this.groups = groups;
-        this.members = members;
+        this.guard = guard;
         this.tokenizer = tokenizer;
         this.expander = expander;
         this.json = json;
@@ -112,8 +108,7 @@ public class MissionSearchService {
 
     private void requireGroup(Long userId, Long groupId) {
         if (groupId == null) return;
-        if (groups.findById(groupId) == null) throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        if (!members.existsByGroupIdAndUserId(groupId, userId)) throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
+        guard.requireGroupAndMember(groupId, userId);
     }
 
     /**

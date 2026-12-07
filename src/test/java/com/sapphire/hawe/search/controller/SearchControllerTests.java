@@ -3,6 +3,7 @@ package com.sapphire.hawe.search.controller;
 import com.jayway.jsonpath.JsonPath;
 import com.sapphire.hawe.global.security.JwtTokenProvider;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,6 +29,7 @@ class SearchControllerTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtTokenProvider tokens;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
 
     @Test void searchesOnlyMissionsICanSeeAndNeverSubmissions() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "");
@@ -51,7 +53,7 @@ class SearchControllerTests {
             mission(othersOnly, 1, base.plusDays(2), "다음 미션", "TEXT_REVIEW", "{}");
             long leftGroup = mission(left, 1, base, "코뿔소 나간 그룹", "TEXT_REVIEW", "{}");
             mission(left, 1, base.plusDays(2), "다음 미션", "TEXT_REVIEW", "{}");
-            groups.leaveGroup(me, left, null);
+            memberships.leaveGroup(me, left, null);
             String auth = "Bearer " + tokens.createAccessToken(me, "Me");
 
             // 보이는 것: 닫힌 미션 2개 + 열려 있어도 내가 낸 미션. 같은 점수는 최신 순
@@ -112,7 +114,7 @@ class SearchControllerTests {
             for (long group : List.of(shared, othersOnly, left)) {
                 for (Long member : jdbc.queryForList(
                         "SELECT user_id FROM group_members WHERE group_id=? ORDER BY role='owner'", Long.class, group))
-                    groups.leaveGroup(member, group, null);
+                    memberships.leaveGroup(member, group, null);
             }
             jdbc.update("DELETE FROM users WHERE id IN (?,?)", me, friend);
         }

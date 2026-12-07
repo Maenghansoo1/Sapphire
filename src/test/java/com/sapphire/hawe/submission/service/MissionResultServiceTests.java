@@ -2,6 +2,7 @@ package com.sapphire.hawe.submission.service;
 
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionRow;
 import com.sapphire.hawe.submission.dao.SubmissionMapper;
@@ -22,7 +23,7 @@ class MissionResultServiceTests {
     GroupMemberMapper members = mock(GroupMemberMapper.class);
     SubmissionMapper submissions = mock(SubmissionMapper.class);
     ObjectMapper json = new ObjectMapper();
-    MissionResultService service = new MissionResultService(missions, members, submissions);
+    MissionResultService service = new MissionResultService(missions, new GroupAccessGuard(null, members), submissions);
     MissionRow mission = new MissionRow();
     List<SubmissionRow> rows = new ArrayList<>();
 

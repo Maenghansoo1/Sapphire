@@ -6,7 +6,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.security.TokenErrorCode;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.service.GroupErrorCode;
-import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.notification.dao.NotificationMapper;
 import com.sapphire.hawe.withdraw.dao.WithdrawMapper;
 import java.util.LinkedHashSet;
@@ -23,10 +23,10 @@ public class WithdrawService {
     private static final Logger log = LoggerFactory.getLogger(WithdrawService.class);
     private final UserMapper users;
     private final WithdrawMapper withdraw;
-    private final GroupService groups;
+    private final MembershipService groups;
     private final FileStorage storage;
     private final NotificationMapper notifications;
-    public WithdrawService(UserMapper users, WithdrawMapper withdraw, GroupService groups, FileStorage storage,
+    public WithdrawService(UserMapper users, WithdrawMapper withdraw, MembershipService groups, FileStorage storage,
             NotificationMapper notifications) {
         this.users = users; this.withdraw = withdraw; this.groups = groups; this.storage = storage;
         this.notifications = notifications;

@@ -59,12 +59,18 @@ class GroupServiceTests {
     @Mock NotificationMapper notifications;
 
     private GroupService service;
+    InviteService inviteService;
+    MembershipService membershipService;
 
     @BeforeEach
     void setUp() {
         service = new GroupService(groupMapper, groupMemberMapper, slotMapper,
                 new MissionProperties(LocalTime.of(9, 0), LocalTime.of(23, 0), 5, MissionTemplateSelector.MVP_POOL), "https://hawe.app/invite",
-                missionService, events, storage, inviteLimiter, fileCleanup, notifications);
+                missionService, events, storage, new GroupAccessGuard(groupMapper, groupMemberMapper));
+        inviteService = new InviteService(groupMapper, groupMemberMapper, "https://hawe.app/invite", storage,
+                inviteLimiter, new GroupAccessGuard(groupMapper, groupMemberMapper));
+        membershipService = new MembershipService(groupMapper, groupMemberMapper, slotMapper, storage, fileCleanup,
+                notifications, inviteService, new GroupAccessGuard(groupMapper, groupMemberMapper));
     }
 
     @Test
@@ -189,13 +195,13 @@ class GroupServiceTests {
         when(groupMemberMapper.existsByGroupIdAndUserId(11L, 7L)).thenReturn(true);
         when(groupMemberMapper.findMembersByGroupId(eq(11L), eq(214748364700L), eq(100), any()))
                 .thenReturn(List.of());
-        service.listMembers(7L, 11L, Integer.MAX_VALUE, 100);
+        membershipService.listMembers(7L, 11L, Integer.MAX_VALUE, 100);
         verify(groupMemberMapper).findMembersByGroupId(eq(11L), eq(214748364700L), eq(100), any());
     }
 
     @Test
     void missingGroupOnLeaveReturnsNotFound() {
-        BusinessException error = assertThrows(BusinessException.class, () -> service.leaveGroup(7L, 11L, null));
+        BusinessException error = assertThrows(BusinessException.class, () -> membershipService.leaveGroup(7L, 11L, null));
         assertEquals(GroupErrorCode.GROUP_NOT_FOUND, error.errorCode());
     }
 

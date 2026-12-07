@@ -3,6 +3,7 @@ package com.sapphire.hawe.mission.service;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +28,7 @@ class ExperimentPublishTests {
 
     @MockitoBean AnthropicClient client;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper objectMapper;
 
@@ -52,7 +54,7 @@ class ExperimentPublishTests {
                     List.of(new MissionSlotRequest(1, "00:00", null)))).id();
             return jdbc.queryForMap("SELECT generation_source, experiment_arm FROM missions WHERE group_id = ?", groupId);
         } finally {
-            if (groupId != null) groups.leaveGroup(owner, groupId, null);
+            if (groupId != null) memberships.leaveGroup(owner, groupId, null);
             jdbc.update("DELETE FROM users WHERE id = ?", owner);
         }
     }

@@ -1,8 +1,7 @@
 package com.sapphire.hawe.submission.service;
 
 import com.sapphire.hawe.global.exception.BusinessException;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionRow;
 import com.sapphire.hawe.mission.service.MissionErrorCode;
@@ -18,19 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MissionResultService {
     private final MissionMapper missions;
-    private final GroupMemberMapper members;
+    private final GroupAccessGuard guard;
     private final SubmissionMapper submissions;
 
-    public MissionResultService(MissionMapper missions, GroupMemberMapper members, SubmissionMapper submissions) {
-        this.missions = missions; this.members = members; this.submissions = submissions;
+    public MissionResultService(MissionMapper missions, GroupAccessGuard guard, SubmissionMapper submissions) {
+        this.missions = missions; this.guard = guard; this.submissions = submissions;
     }
 
     @Transactional(readOnly = true)
     public MissionResultResponse result(Long userId, Long missionId) {
         MissionRow mission = missions.findById(missionId, userId);
         if (mission == null) throw new BusinessException(MissionErrorCode.MISSION_NOT_FOUND);
-        if (!members.existsByGroupIdAndUserId(mission.getGroupId(), userId))
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
+        guard.requireMember(mission.getGroupId(), userId);
         if (!submissions.existsByMissionIdAndUserId(missionId, userId))
             throw new BusinessException(SubmissionErrorCode.FEED_LOCKED);
         if (!"TEXT_BALANCE".equals(mission.getTemplate()))

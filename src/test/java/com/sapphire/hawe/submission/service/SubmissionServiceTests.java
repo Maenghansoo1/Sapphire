@@ -3,6 +3,7 @@ package com.sapphire.hawe.submission.service;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionRow;
 import com.sapphire.hawe.submission.dao.SubmissionInsertRow;
@@ -41,7 +42,7 @@ class SubmissionServiceTests {
     ReactionMapper reactions = mock(ReactionMapper.class);
     CommentMapper comments = mock(CommentMapper.class);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    SubmissionService service = new SubmissionService(missions, members, submissions, storage,
+    SubmissionService service = new SubmissionService(missions, new GroupAccessGuard(null, members), submissions, storage,
             new ObjectMapper(), reactions, comments, events);
     MissionRow mission = new MissionRow();
 

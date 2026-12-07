@@ -6,12 +6,10 @@ import com.sapphire.hawe.auth.domain.User;
 import com.sapphire.hawe.global.config.MissionProperties;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
-import com.sapphire.hawe.group.dao.GroupMapper;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
 import com.sapphire.hawe.group.dao.GroupMissionSlotMapper;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.group.domain.GroupMissionSlot;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionSummaryRow;
 import com.sapphire.hawe.mission.dao.MissionRow;
@@ -46,20 +44,17 @@ import java.util.Set;
 public class MissionService {
 
     private final MissionMapper missionMapper;
-    private final GroupMapper groupMapper;
-    private final GroupMemberMapper groupMemberMapper;
+    private final GroupAccessGuard guard;
     private final GroupMissionSlotMapper slotMapper;
     private final UserMapper userMapper;
     private final MissionProperties missionProperties;
     private final ObjectMapper objectMapper;
     private final PokeMapper pokeMapper;
 
-    public MissionService(MissionMapper missionMapper, GroupMapper groupMapper,
-            GroupMemberMapper groupMemberMapper, GroupMissionSlotMapper slotMapper, UserMapper userMapper,
+    public MissionService(MissionMapper missionMapper, GroupAccessGuard guard, GroupMissionSlotMapper slotMapper, UserMapper userMapper,
             MissionProperties missionProperties, ObjectMapper objectMapper, PokeMapper pokeMapper) {
         this.missionMapper = missionMapper;
-        this.groupMapper = groupMapper;
-        this.groupMemberMapper = groupMemberMapper;
+        this.guard = guard;
         this.slotMapper = slotMapper;
         this.userMapper = userMapper;
         this.missionProperties = missionProperties;
@@ -68,11 +63,7 @@ public class MissionService {
     }
 
     public TodayMissionsResponse getTodayMissions(Long userId, Long groupId) {
-        Group group = groupMapper.findById(groupId);
-        if (group == null) {
-            throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        }
-        requireMember(groupId, userId);
+        Group group = guard.requireGroupAndMember(groupId, userId);
         List<MissionRow> rows = missionMapper.findCurrentByGroupId(groupId, userId);
         Map<Integer, LocalTime> publishTimes = publishTimes(groupId);
         List<MissionResponse> missions = rows.stream().map(row -> toResponse(row, publishTimes, userId)).toList();
@@ -86,7 +77,7 @@ public class MissionService {
         if (row == null) {
             throw new BusinessException(MissionErrorCode.MISSION_NOT_FOUND);
         }
-        requireMember(row.getGroupId(), userId);
+        guard.requireMember(row.getGroupId(), userId);
         return toResponse(row, publishTimes(row.getGroupId()), userId);
     }
 
@@ -110,12 +101,6 @@ public class MissionService {
                     row.getSubmittedCount(), row.isSubmittedByMe()));
         }
         return summaries;
-    }
-
-    private void requireMember(Long groupId, Long userId) {
-        if (!groupMemberMapper.existsByGroupIdAndUserId(groupId, userId)) {
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
-        }
     }
 
     private String media(String templateCode) {
