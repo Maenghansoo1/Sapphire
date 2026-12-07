@@ -31,6 +31,19 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :app:testDebugUnitTest --stacktrace --console=plain 2>&1 | tee build.log
+      - name: 결과 요약
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import collections, glob, xml.etree.ElementTree as ET
+          counts, failed = collections.Counter(), 0
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  counts[case.get('classname').rsplit('.', 1)[-1]] += 1
+                  failed += 1 if case.find('failure') is not None or case.find('error') is not None else 0
+          detail = ', '.join(f"{name} {n}" for name, n in sorted(counts.items()))
+          print(f"::notice title=Android 테스트 요약::{sum(counts.values())}개 실행, 실패 {failed} — {detail}")
+          PY
       - name: 실패 위치를 화면에 표시
         if: failure()
         run: |
