@@ -54,6 +54,23 @@ jobs:
           xcodebuild test -project HAWE.xcodeproj -scheme HAWE -destination "id=${{ steps.sim.outputs.udid }}" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E 'error:|warning: unreachable|Test Suite|Executed|\*\* ' || true
           grep -q '\*\* TEST SUCCEEDED \*\*' build.log
+      - name: 결과 요약
+        if: always()
+        run: |
+          [ -f build.log ] || exit 0
+          python3 - <<'PY'
+          import re, subprocess
+          log = open('build.log', encoding='utf-8', errors='replace').read().splitlines()
+          suites = set()
+          for i, line in enumerate(log[:-1]):
+              suite = re.search(r"Test Suite '(\w+Tests)' (passed|failed)", line)
+              count = re.search(r"Executed (\d+) tests?, with (\d+) failures?", log[i + 1])
+              if suite and count:
+                  suites.add(f"{suite.group(1)} {count.group(1)}" + ("" if suite.group(2) == "passed" else f" (실패 {count.group(2)})"))
+          totals = [l.strip() for l in log if re.search(r"Executed \d+ tests?, with", l)]
+          xcode = subprocess.run(['xcodebuild', '-version'], capture_output=True, text=True).stdout.splitlines()[0]
+          print(f"::notice title=iOS 테스트 요약::{xcode} · {totals[-1] if totals else '실행 기록 없음'} — {', '.join(sorted(suites))}")
+          PY
       - name: 실패 위치를 화면에 표시
         if: failure()
         run: |
