@@ -187,7 +187,8 @@ private extension GroupMemberDTO {
             isMe: userId == myUserID,
             isOwner: userId == ownerID || role == "owner",
             monthlySubmissionCount: submissionCountThisMonth,
-            stampedToday: stampedToday
+            stampedToday: stampedToday,
+            featuredBadge: featuredBadge?.model
         )
     }
 }

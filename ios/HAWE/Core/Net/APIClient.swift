@@ -79,6 +79,12 @@ actor APIClient {
         _ = try await execute("PATCH", path, auth: auth, upload: false) { (Data("{}".utf8), "application/json; charset=utf-8") }
     }
 
+    /// 응답 본문이 없는(204) PUT (대표 배지 설정)
+    func putNoContent<B: Encodable>(_ path: String, body: B, auth: Bool = true) async throws {
+        let data = try encoder.encode(body)
+        _ = try await execute("PUT", path, auth: auth, upload: false) { (data, "application/json; charset=utf-8") }
+    }
+
     func delete(_ path: String, auth: Bool = true) async throws {
         _ = try await execute("DELETE", path, auth: auth, upload: false) { (nil, nil) }
     }

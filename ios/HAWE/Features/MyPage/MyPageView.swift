@@ -14,6 +14,8 @@ enum MyPageRoute: Hashable {
     case search
     /// 사진 설정 — 얼굴 가리기 기본값 (TODO_4/I3)
     case photoSettings
+    /// 업적 (TODO_4/I4). `code` 가 있으면 그 업적 상세를 바로 열어요(업적 알림)
+    case achievements(code: String?)
     /// 개발자 모드에서만 열려요.
     case devTools
 }
@@ -36,6 +38,7 @@ struct MyPageDestination: View {
         case .withdraw: WithdrawView()
         case .search: SearchView(repository: services.search, path: $path)
         case .photoSettings: PhotoSettingsView()
+        case .achievements(let code): AchievementsView(repository: services.badges, openCode: code)
         case .devTools: DevToolsView(path: $path)
         }
     }
@@ -59,6 +62,8 @@ struct MyPageView: View {
     @State private var devUsers: [DevUserDTO]?
     @State private var usersFailed = false
     @State private var usersRetry = 0
+    /// 업적 "3 / 13" (TODO_4/I4). 못 불러오면 숫자 없이 보여요
+    @State private var achievementSummary: String?
 
     private struct DevUsersKey: Equatable {
         let enabled: Bool
@@ -125,6 +130,7 @@ struct MyPageView: View {
         .animation(.easeOut(duration: 0.2), value: confirmsDevOff)
         .hToast($toast)
         .task { await loadStats() }
+        .task { await loadAchievementSummary() }
         .task(id: DevUsersKey(enabled: devMode.enabled, retry: usersRetry)) { await loadDevUsers() }
     }
 
@@ -167,6 +173,12 @@ struct MyPageView: View {
                 }
             }
             .padding(.top, 8)
+        }
+    }
+
+    private func loadAchievementSummary() async {
+        if let catalog = try? await services.badges.catalog() {
+            achievementSummary = Achievements.earnedSummary(catalog)
         }
     }
 
@@ -270,6 +282,7 @@ struct MyPageView: View {
     /// 목록 줄 48
     private var menu: some View {
         VStack(spacing: 0) {
+            HListRow("업적", value: achievementSummary, height: 48) { path.append(.myPage(.achievements(code: nil))) }
             HListRow("지난 미션 찾기", height: 48) { path.append(.myPage(.search)) }
             HListRow("알림 설정", height: 48) { path.append(.myPage(.notifications)) }
             HListRow("사진 설정", height: 48) { path.append(.myPage(.photoSettings)) }

@@ -36,6 +36,7 @@ extension Error {
         case "OWNER_MUST_TRANSFER": return "다른 멤버가 있는 그룹의 그룹장이에요. 먼저 그룹장을 넘기고 탈퇴해 주세요"
         case "FILE_TOO_LARGE": return "사진 용량이 너무 커요 (10MB 이하)"
         case "UNSUPPORTED_FILE_TYPE": return "지원하지 않는 사진 형식이에요"
+        case "BADGE_NOT_EARNED": return "아직 받지 않은 업적이에요"
         default: return "잠시 후 다시 시도해 주세요"
         }
     }

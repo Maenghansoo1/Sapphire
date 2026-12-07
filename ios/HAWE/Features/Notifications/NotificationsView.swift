@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 알림 목록 — 콕·댓글·멘션·반응·미션 도착. 누르면 읽음으로 바꾸고 그 화면으로 가요.
+/// 알림 목록 — 콕·댓글·멘션·반응·미션 도착·업적. 누르면 읽음으로 바꾸고 그 화면으로 가요.
 struct NotificationsView: View {
     @Binding var path: [MainRoute]
     @Environment(DataStore.self) private var store
@@ -122,12 +122,14 @@ struct NotificationsView: View {
             setItems(items.map { $0.id == notification.id ? readCopy($0) : $0 })
             Task { try? await services.notifications.markRead(id: notification.id) }
         }
-        let canOpenResults = notification.missionID.map { missionID in
-            store.todayMission(notification.groupID, missionID: missionID)?.didSubmit
-                ?? store.calendarRecord(groupID: notification.groupID, missionID: missionID)?.didSubmit
+        var canOpenResults = false
+        if let groupID = notification.groupID, let missionID = notification.missionID {
+            canOpenResults = store.todayMission(groupID, missionID: missionID)?.didSubmit
+                ?? store.calendarRecord(groupID: groupID, missionID: missionID)?.didSubmit
                 ?? false
-        } ?? false
-        switch NotificationFormat.target(notification, groupExists: store.group(notification.groupID) != nil, canOpenResults: canOpenResults) {
+        }
+        let groupExists = notification.groupID.map { store.group($0) != nil } ?? false
+        switch NotificationFormat.target(notification, groupExists: groupExists, canOpenResults: canOpenResults) {
         case .missing:
             toast = "더 이상 볼 수 없는 그룹이에요"
         case .mission(let groupID):
@@ -135,6 +137,8 @@ struct NotificationsView: View {
         case .results(let groupID, let missionID):
             path.append(.mission(groupID: groupID))
             path.append(.results(groupID: groupID, missionID: missionID))
+        case .achievement(let code):
+            path.append(.myPage(.achievements(code: code)))
         }
     }
 
@@ -174,7 +178,7 @@ private struct NotificationRow: View {
                         .foregroundStyle(notification.isRead ? Color.textBody : Color.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text("\(notification.groupName) · \(NotificationFormat.relativeText(notification.createdAt, now: now))")
+                    Text("\(NotificationFormat.source(notification)) · \(NotificationFormat.relativeText(notification.createdAt, now: now))")
                         .font(.caption12)
                         .foregroundStyle(.textSecondary)
                         .lineLimit(1)
@@ -191,7 +195,7 @@ private struct NotificationRow: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(.line).frame(height: 1)
         }
-        .accessibilityLabel("\(notification.isRead ? "" : "읽지 않음, ")\(NotificationFormat.text(notification)), \(notification.groupName)")
+        .accessibilityLabel("\(notification.isRead ? "" : "읽지 않음, ")\(NotificationFormat.text(notification)), \(NotificationFormat.source(notification))")
     }
 
     @ViewBuilder
@@ -210,7 +214,7 @@ private struct NotificationRow: View {
                 }
                 .frame(width: 42, height: 42, alignment: .topLeading)
         } else {
-            HIconView(icon: .bell, size: 20, color: .accentPressed)
+            HIconView(icon: notification.type == .badge ? .badgeTemp : .bell, size: 20, color: .accentPressed)
                 .frame(width: 40, height: 40)
                 .background(.accentSubtle, in: Circle())
                 .frame(width: 42, height: 42, alignment: .topLeading)

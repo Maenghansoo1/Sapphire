@@ -13,6 +13,7 @@ final class Services {
     @ObservationIgnored let insights: InsightRepository
     @ObservationIgnored let notifications: NotificationRepository
     @ObservationIgnored let search: SearchRepository
+    @ObservationIgnored let badges: BadgeRepository
     @ObservationIgnored let dev: DevRepository
     @ObservationIgnored let tokens: TokenStore
     @ObservationIgnored let baseURL: URL
@@ -30,6 +31,7 @@ final class Services {
         insights = InsightRepository(api: api)
         notifications = NotificationRepository(api: api)
         search = SearchRepository(api: api)
+        badges = BadgeRepository(api: api)
         dev = DevRepository(api: api)
     }
 

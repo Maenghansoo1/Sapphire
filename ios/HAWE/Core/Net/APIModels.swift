@@ -148,6 +148,8 @@ struct GroupMemberDTO: Decodable {
     let hasGroupProfile: Bool?
     let submissionCountThisMonth: Int?
     let stampedToday: Bool?
+    /// 대표 배지(TODO_3/A4) — 없거나 null 이면 표시 안 함
+    let featuredBadge: FeaturedBadgeDTO?
 }
 
 struct CreateGroupRequestDTO: Encodable {

@@ -69,6 +69,48 @@ final class NotificationTests: XCTestCase {
         XCTAssertEqual(NotificationFormat.target(item(.comment, missionID: nil), groupExists: true, canOpenResults: true), .mission(groupID: 3))
     }
 
+    // MARK: - 업적 알림 (TODO_4/I4)
+
+    func testBadgeNotificationsHaveNoGroupAndBrokenRowsAreSkipped() async throws {
+        StubProtocol.respond(200, #"""
+        {"content":[
+          {"id":4,"type":"badge","groupId":null,"groupName":null,"fromUser":null,"missionId":null,
+           "body":"새 업적을 달성했어요: 첫 제출","isRead":false,"createdAt":"2026-11-03T21:10:00+09:00","badgeCode":"FIRST_SUBMISSION"},
+          {"id":5,"type":"poke","groupId":null,"createdAt":"2026-11-03T21:10:00+09:00"},
+          {"id":6,"type":"topic","groupId":3,"createdAt":"어제"},
+          {"id":7,"type":"cheer","groupId":null,"createdAt":"2026-11-03T21:10:00+09:00"}],
+         "page":0,"size":50,"totalPages":1,"totalElements":4}
+        """#)
+        let items = try await NotificationRepository(api: api).list()
+        let query = URLComponents(url: try XCTUnwrap(StubProtocol.requests.first?.url), resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(query?.first { $0.name == "includeBadge" }?.value, "true")
+        // 그룹이 없어도 되는 건 업적 알림뿐 · 시각을 못 읽는 항목 · 모르는 종류는 빼요(목록은 깨지지 않아요)
+        XCTAssertEqual(items.map(\.id), [4])
+        XCTAssertEqual(items[0].type, .badge)
+        XCTAssertNil(items[0].groupID)
+        XCTAssertEqual(items[0].badgeCode, "FIRST_SUBMISSION")
+        XCTAssertEqual(items[0].body, "새 업적을 달성했어요: 첫 제출")
+    }
+
+    func testBadgeNotificationsOpenAchievements() {
+        var badge = item(.badge, from: nil, missionID: nil)
+        badge.groupID = nil
+        badge.groupName = ""
+        badge.badgeCode = "STREAK_7"
+        XCTAssertEqual(NotificationFormat.text(badge), "새 업적을 달성했어요")
+        XCTAssertEqual(NotificationFormat.source(badge), "업적")
+        XCTAssertEqual(NotificationFormat.source(item(.poke)), "컴공 동기")
+        XCTAssertEqual(NotificationFormat.badgeIcon(.badge), .badgeTemp)
+        // 그룹이 없어도 업적 화면(그 업적 상세)으로 가요
+        XCTAssertEqual(NotificationFormat.target(badge, groupExists: false, canOpenResults: false), .achievement(code: "STREAK_7"))
+        badge.badgeCode = nil
+        XCTAssertEqual(NotificationFormat.target(badge, groupExists: false, canOpenResults: false), .achievement(code: nil))
+        // 그룹 알림인데 그룹 번호가 없으면 열 수 없어요
+        var orphan = item(.poke)
+        orphan.groupID = nil
+        XCTAssertEqual(NotificationFormat.target(orphan, groupExists: true, canOpenResults: true), .missing)
+    }
+
     func testSplitsTodayAndEarlierBySeoulDate() {
         let today = item(.poke, at: ISO8601DateFormatter().date(from: "2026-10-18T15:30:00Z")) // 서울 10/19 00:30
         let yesterday = item(.poke, at: ISO8601DateFormatter().date(from: "2026-10-18T14:30:00Z")) // 서울 10/18 23:30

@@ -168,6 +168,10 @@ struct GroupInfoView: View {
                                     .font(.plex(15, .medium))
                                     .foregroundStyle(.ink)
                                     .lineLimit(1)
+                                // 대표 배지(TODO_4/I4): 누르면 열리는 프로필 시트에 이름·등급이 나와요
+                                if let featured = member.featuredBadge {
+                                    BadgeMedal(imageKey: featured.imageKey, tier: featured.tier, earned: true, size: 20)
+                                }
                                 if let badge = badge(for: member) {
                                     Text(badge)
                                         .font(.caption12)
@@ -181,7 +185,9 @@ struct GroupInfoView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(member.displayed.nickname) 프로필 보기")
+                    .accessibilityLabel(member.featuredBadge.map {
+                        "\(member.displayed.nickname), 대표 업적 \(Achievements.featuredLabel($0)), 프로필 보기"
+                    } ?? "\(member.displayed.nickname) 프로필 보기")
 
                     if member.isMe {
                         Button { path.append(.groupProfile(groupID: groupID)) } label: {
@@ -379,6 +385,16 @@ private struct MemberInfoSheet: View {
                 .lineLimit(2)
             if let badge {
                 Text(badge).font(.caption13).foregroundStyle(.textSecondary)
+            }
+            if let featured = member.featuredBadge {
+                HStack(spacing: 6) {
+                    BadgeMedal(imageKey: featured.imageKey, tier: featured.tier, earned: true, size: 24)
+                    Text(Achievements.featuredLabel(featured))
+                        .font(.caption13)
+                        .foregroundStyle(.textBody)
+                        .lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
             }
             VStack(spacing: 0) {
                 statRow("이번 달 제출", value: member.monthlySubmissionCount.map { "\($0)회" } ?? "-")

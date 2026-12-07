@@ -17,6 +17,8 @@ struct GroupMember: Identifiable, Hashable {
     var isOwner = false
     var monthlySubmissionCount: Int? = nil
     var stampedToday: Bool? = nil
+    /// 그 멤버가 친구들에게 보이는 대표 배지 1개 (TODO_4/I4). 없으면 표시하지 않아요.
+    var featuredBadge: FeaturedBadge? = nil
 
     var displayed: Profile { groupProfile ?? defaultProfile }
 }
