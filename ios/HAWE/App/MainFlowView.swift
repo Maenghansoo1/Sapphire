@@ -14,6 +14,8 @@ enum MainRoute: Hashable {
     case results(groupID: Int, missionID: Int)
     case calendar(groupID: Int)
     case notifications
+    /// 업적 화면. `focusCode` 가 있으면 그 업적 상세를 바로 열어요. (업적 알림)
+    case achievements(focusCode: String?)
     case myPage(MyPageRoute)
 }
 
@@ -77,6 +79,8 @@ struct MainFlowView: View {
                         RecordCalendarView(groupID: groupID, path: $path)
                     case .notifications:
                         NotificationsView(path: $path)
+                    case .achievements(let focusCode):
+                        AchievementsView(focusCode: focusCode)
                     case .myPage(let route):
                         MyPageDestination(route: route, path: $path)
                     }

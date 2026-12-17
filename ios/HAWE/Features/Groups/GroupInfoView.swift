@@ -168,6 +168,9 @@ struct GroupInfoView: View {
                                     .font(.plex(15, .medium))
                                     .foregroundStyle(.ink)
                                     .lineLimit(1)
+                                if let featured = member.featuredBadge {
+                                    FeaturedBadgeMark(badge: featured)
+                                }
                                 if let badge = badge(for: member) {
                                     Text(badge)
                                         .font(.caption12)
@@ -181,7 +184,8 @@ struct GroupInfoView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(member.displayed.nickname) 프로필 보기")
+                    .accessibilityLabel([member.displayed.nickname, member.featuredBadge.map { "대표 배지 \($0.name)" }, "프로필 보기"]
+                        .compactMap { $0 }.joined(separator: ", "))
 
                     if member.isMe {
                         Button { path.append(.groupProfile(groupID: groupID)) } label: {
@@ -366,6 +370,18 @@ private struct SelectedMember: Identifiable {
     let id: Int
 }
 
+/// 멤버 닉네임 옆 대표 배지 (TODO_4/I4 결정 8). 이름·등급만 보이고 기록 상태는 보이지 않아요.
+private struct FeaturedBadgeMark: View {
+    let badge: FeaturedBadge
+
+    var body: some View {
+        HIconView(icon: .badgeTemp, size: 13, color: badge.tier.color)
+            .frame(width: 20, height: 20)
+            .background(badge.tier.color.opacity(0.12), in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
 private struct MemberInfoSheet: View {
     let member: GroupMember
     let badge: String?
@@ -379,6 +395,17 @@ private struct MemberInfoSheet: View {
                 .lineLimit(2)
             if let badge {
                 Text(badge).font(.caption13).foregroundStyle(.textSecondary)
+            }
+            if let featured = member.featuredBadge {
+                HStack(spacing: 6) {
+                    FeaturedBadgeMark(badge: featured)
+                    Text("\(featured.name) · \(featured.tier.label)")
+                        .font(.caption13)
+                        .foregroundStyle(.textSecondary)
+                        .lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("대표 배지 \(featured.name), \(featured.tier.label) 등급")
             }
             VStack(spacing: 0) {
                 statRow("이번 달 제출", value: member.monthlySubmissionCount.map { "\($0)회" } ?? "-")
