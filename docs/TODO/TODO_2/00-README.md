@@ -14,30 +14,30 @@
 
 ## 단위 목록
 
-> **최종 상태 (2026-12-17):** 묶음 **A·C 는 Android 까지 완료**(iOS 이식 A4·C4 는 미착수), **B 는 서버 API(B1·B2)까지 완료**(앱 검색 화면 B3·B6, 평가 B4, 임베딩 B5 는 미착수), **D(밴딧)는 미착수**다. A3(실시간 판정 임계 보정)도 측정을 하지 않아 초안 값(`correctThreshold` 0.6, `requiredStreak` 2)을 그대로 쓴다.
+> **최종 상태 (2026-12-17):** 묶음 **A·C 는 Android 까지 완료**, **B 는 서버 API 와 Android 화면(B1~B3)까지 완료**, **D(밴딧)는 서버 구현 완료(기본 꺼짐)**. iOS 이식(A4·B6·C4)은 2026-11-30 [`docs/TODO/TODO_4/`](../TODO_4/00-README.md)(앱 남은 작업 모음)로 옮겼다 — A4(I1)는 완료, B6(I2)·C4(I3)는 미착수. A3(실시간 판정 임계 보정)는 측정을 하지 않아 초안 값(`correctThreshold` 0.6, `requiredStreak` 2)을 그대로 쓰고, B4(적중률 평가)·B5(임베딩)도 미착수다.
 
 | ID | 파일 | 내용 | 규모 | 선행 | 상태 (2026-12-17) |
 |---|---|---|---|---|---|
 | A1 | `A1(완료)-realtime-core.md` | 연속 추론 상태 로직(디바운스·안정화·연속 판정), 순수 Kotlin | M | — | **완료** (Android, `4a78e40`) |
 | A2 | `A2(완료)-android-live-guess-ui.md` | 그리는 중 추론 연동·말풍선·맞힘 연출 | M | A1 | **완료** (Android, `4a78e40`) |
 | A3 | `A3-calibration-and-eval.md` | 임계 보정·수동 평가·범주 확장 판단 | S | A2 | 미착수 |
-| A4 | `A4-ios-port.md` | iOS(Core ML) 이식 | M | A2, Mac | 미착수 |
+| A4 | → `TODO_4/I1(완료)-live-guess-ios-port.md` | iOS(Core ML) 이식 | M | A2, Mac | **완료** (iOS, `4acce90`) |
 | B1 | `B1(완료)-search-core-and-permissions.md` | 검색 API 코어(Nori 매칭) + **권한 필터** | M | — | **완료** (서버, `9b3ce9c`) |
 | B2 | `B2(완료)-query-expansion-llm.md` | LLM 질의 확장·캐시·제한·폴백 | M | B1 | **완료** (서버, `9b3ce9c`) |
-| B3 | `B3-android-search-screen.md` | Android 검색 화면 | M | B1 (B2 없이도 동작) | 미착수 |
+| B3 | `B3(완료)-android-search-screen.md` | Android 검색 화면 | M | B1 (B2 없이도 동작) | **완료** (Android, `4489547`) |
 | B4 | `B4-eval-and-docs.md` | 적중률 평가표·문서 갱신 | S | B2, B3 | 미착수 |
 | B5 | `B5-embedding-stage2.md` | (선택) 임베딩 2단계 | L | B4 결과가 부족할 때만 | 미착수 |
-| B6 | `B6-ios-search-port.md` | iOS 검색 화면 이식 | M | B3, Mac | 미착수 |
+| B6 | → `TODO_4/I2-search-screen-ios-port.md` | iOS 검색 화면 이식 | M | B3, Mac | 미착수 |
 | C1 | `C1(완료)-precheck-exif-and-fit-impact.md` | EXIF 제거 확인, B10 점수 영향 측정 | S | — | **완료** (`6452012`) |
 | C2 | `C2(완료)-blur-engine.md` | 모자이크 엔진(순수 로직) | M | — | **완료** (`61ad8e8`) |
 | C3 | `C3(완료)-android-detect-and-edit-ui.md` | ML Kit 검출 + 편집 UI | L | C1, C2 | **완료** (Android, `d2e8f0a`) |
-| C4 | `C4-ios-port.md` | iOS(Vision) 이식 | L | C3, Mac | 미착수 |
-| D1 | `D1-simulator-and-seed.md` | 시뮬레이터 + AI 합성 시드(전역 prior) | L | — | 미착수 |
-| D2 | `D2-schema-and-reward.md` | 스키마·보상 계산 | M | — | 미착수 |
-| D3 | `D3-apply-job.md` | 닫힌 미션 반영 잡·감쇠 | S | D2 (D1 의 prior 파일은 선택) | 미착수 |
-| D4 | `D4-selector-integration.md` | 선택기에 Thompson Sampling 통합(스위치 기본 off) | M | D2, D3 | 미착수 |
-| D5 | `D5-report-extension.md` | B9 리포트 확장(정책 층화·IPS) | S | D4 | 미착수 |
-| D6 | `D6-docs-and-notice.md` | 문서·고지 | S | D4 | 미착수 |
+| C4 | → `TODO_4/I3-face-blur-ios-port.md` | iOS(Vision) 이식 | L | C3, Mac | 미착수 |
+| D1 | `D1(완료)-simulator-and-seed.md` | 시뮬레이터 + AI 합성 시드(전역 prior) | L | — | **완료** (`f3e3242`, 시뮬레이션에서 이득이 없어 합성 시드는 만들지 않기로 함) |
+| D2 | `D2(완료)-schema-and-reward.md` | 스키마·보상 계산 | M | — | **완료** (`8c65967`, V6) |
+| D3 | `D3(완료)-apply-job.md` | 닫힌 미션 반영 잡·감쇠 | S | D2 (D1 의 prior 파일은 선택) | **완료** (`e5bb20a`) |
+| D4 | `D4(완료)-selector-integration.md` | 선택기에 Thompson Sampling 통합(스위치 기본 off) | M | D2, D3 | **완료** (`e5bb20a`) |
+| D5 | `D5(완료)-report-extension.md` | B9 리포트 확장(정책 층화·IPS) | S | D4 | **완료** (`1e64a67`) |
+| D6 | `D6(완료)-docs-and-notice.md` | 문서·고지 | S | D4 | **완료** (`ccebb6d`) |
 
 규모: S ≤ 0.5일, M ≈ 1~2일, L ≈ 3일 이상(한 사람 기준 대략치).
 

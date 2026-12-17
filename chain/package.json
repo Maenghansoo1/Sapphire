@@ -1,0 +1,23 @@
+{
+  "name": "hawe-chain",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.14.0 <25" },
+  "scripts": {
+    "test": "hardhat test",
+    "compile": "hardhat compile",
+    "export-abi": "hardhat compile && node scripts/export-abi.js",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "deploy:base-sepolia": "hardhat run scripts/deploy.js --network baseSepolia",
+    "rotate-minter:local": "hardhat run scripts/rotate-minter.js --network localhost",
+    "rotate-minter:base-sepolia": "hardhat run scripts/rotate-minter.js --network baseSepolia",
+    "node": "hardhat node"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.7.0"
+  },
+  "devDependencies": {
+    "hardhat": "3.23.0",
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "4.0.0"
+  }
+}

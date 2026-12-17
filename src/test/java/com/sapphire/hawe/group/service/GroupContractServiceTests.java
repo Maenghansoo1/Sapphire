@@ -1,5 +1,6 @@
 package com.sapphire.hawe.group.service;
 
+import com.sapphire.hawe.badge.service.BadgeQueryService;
 import com.sapphire.hawe.mission.domain.MissionTemplateSelector;
 import com.sapphire.hawe.global.config.MissionProperties;
 import com.sapphire.hawe.global.exception.BusinessException;
@@ -51,6 +52,7 @@ class GroupContractServiceTests {
     @Mock FileCleanup fileCleanup;
     @Mock AttemptLimiter inviteLimiter;
     @Mock NotificationMapper notifications;
+    @Mock BadgeQueryService badges;
     GroupService service;
     InviteService inviteService;
     MembershipService membershipService;
@@ -63,7 +65,7 @@ class GroupContractServiceTests {
         inviteService = new InviteService(groups, members, "https://hawe.app/invite", storage,
                 inviteLimiter, new GroupAccessGuard(groups, members));
         membershipService = new MembershipService(groups, members, slots, storage, fileCleanup,
-                notifications, inviteService, new GroupAccessGuard(groups, members));
+                notifications, inviteService, new GroupAccessGuard(groups, members), badges);
     }
 
     @Test

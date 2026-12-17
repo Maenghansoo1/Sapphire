@@ -12,6 +12,8 @@
 | `src/` | 백엔드 (Spring Boot, Java 25, Maven) |
 | `ml/quickdraw/` | 그림 인식 모델 학습·평가 (Quick, Draw! CNN → TFLite·Core ML) |
 | `ml/vision-service/` | 사진-주제 적합도 비전 서비스 (Python FastAPI + 다국어 CLIP, ONNX) |
+| `ml/bandit-sim/` | 미션 틀 선택 밴딧 시뮬레이터와 보고서 (Python) |
+| `chain/` | 업적 배지 스마트 컨트랙트 (Solidity, Hardhat) |
 | `docs/` | 기획·설계·작업 문서 (`docs/README.md`) |
 
 프론트엔드는 iOS·Android 네이티브 앱만 써요. (이전 Cordova 하이브리드 앱은 폐기했어요.)
@@ -82,6 +84,8 @@ AI 기능은 기본으로 꺼져 있어요. `.env` 에서 켜요.
 | AI 미션 문장 생성 | `HAWE_MISSION_AI_ENABLED=true` | `LLM_BASE_URL`·`LLM_API_KEY`·`LLM_MODEL`(게이트웨이) 또는 `ANTHROPIC_API_KEY` |
 | 사진-주제 적합도(별이 점수 댓글) | `HAWE_VISION_ENABLED=true` | `ml/vision-service` 실행 (`ml/vision-service/README.md`) |
 | 지난 미션 검색의 AI 검색어 확장 | `HAWE_SEARCH_AI_ENABLED=true` | 미션 AI 와 같은 LLM 설정 |
+| 틀 선택 밴딧 (통계 쌓기 / 선택에 쓰기) | `HAWE_BANDIT_ENABLED=true` / `HAWE_BANDIT_POLICY=bandit` | 없음 (`docs/BACKEND/EXPERIMENT_TEMPLATE_POLICY.md`) |
+| 업적 배지를 블록체인에 기록 | `HAWE_CHAIN_ENABLED=true` | 테스트넷 RPC·발급 키·배포한 컨트랙트 (`docs/INFRA/BADGE_ROLLOUT.md`). 꺼져 있어도 업적은 DB 에 수여돼요 |
 
 API 는 `docs/BACKEND/API_DESIGN.md`·`MISSIONS_API.md`, 수동 테스트는 Swagger UI(`/swagger-ui.html`)나 `docs/BACKEND/postman/` 을 쓰세요.
 `/api/dev/**`(개발자 도구)는 인증 없이 열려 있으니 실제 사용자에게 공개하는 서버에서는 막아야 해요.

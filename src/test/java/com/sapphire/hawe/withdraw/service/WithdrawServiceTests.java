@@ -18,12 +18,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class WithdrawServiceTests {
+    @org.junit.jupiter.api.BeforeEach void lockExists() { when(mapper.lockUser(1L)).thenReturn(1L); }
     UserMapper users = mock(UserMapper.class);
     WithdrawMapper mapper = mock(WithdrawMapper.class);
     MembershipService groups = mock(MembershipService.class);
     FileStorage storage = mock(FileStorage.class);
     NotificationMapper notifications = mock(NotificationMapper.class);
-    WithdrawService service = new WithdrawService(users, mapper, groups, storage, notifications);
+    WithdrawService service = new WithdrawService(users, mapper, groups, storage, notifications, new com.sapphire.hawe.global.config.BadgeMintProperties(null,null,null,null,null,null,null,null));
 
     @Test void ownerCheckStopsBeforeDeletion() {
         when(users.findById(1L)).thenReturn(new User());
@@ -31,6 +32,7 @@ class WithdrawServiceTests {
         assertEquals(WithdrawErrorCode.OWNER_MUST_TRANSFER,
                 assertThrows(BusinessException.class, () -> service.withdraw(1L)).errorCode());
         InOrder order = inOrder(users, mapper);
+        order.verify(mapper).lockUser(1L);
         order.verify(users).findById(1L);
         order.verify(mapper).existsOwnedGroupWithOtherMembers(1L);
         verifyNoMoreInteractions(mapper);
@@ -82,6 +84,7 @@ class WithdrawServiceTests {
             order.verify(mapper).deleteMySubmissions(1L);
             order.verify(mapper).deleteMyPokes(1L);
             order.verify(mapper).deleteMyNotifications(1L);
+            order.verify(mapper).deleteMyBadges(1L);
             order.verify(mapper).deleteUserById(1L);
             for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) sync.afterCommit();
             verify(storage).delete("submissions/me.jpg");

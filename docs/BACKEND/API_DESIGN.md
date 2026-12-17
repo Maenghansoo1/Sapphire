@@ -20,6 +20,47 @@
 - **페이지네이션**: 모든 목록 API는 `page`(0-base) / `size` 쿼리 파라미터의 offset/limit 방식
 - **로그아웃 API 없음**: 인증 토큰이 stateless이므로, 클라이언트가 저장된 토큰을 삭제하는 것으로 로그아웃 처리
 
+## 디지털 배지 API (TODO_3/D3, 구현 기준)
+
+이 절의 경로는 `/api`를 포함한 전체 경로다. 일반 API는 Bearer 액세스 토큰이 필요하며 잘못된 토큰은 401이다. 사용자 주소·개인키·tx_hash는 배지 API 응답에 없다. 공개 탐색기에서는 토큰 소유 주소가 보일 수 있다.
+
+| Method / 경로 | 권한·요청 | 성공·응답·오류 |
+|---|---|---|
+| GET `/api/me/badges` | 본인 JWT | 200 배열: code,name,description,tier,imageKey,earnedAt,status,tokenId,explorerUrl,featured. 미획득 제외 |
+| GET `/api/badges/catalog` | 본인 JWT | 200 배열: code,name,description,tier,imageKey,target,progress,earned,earnedAt. 진행도는 0~target, 미획득 earnedAt=null |
+| PUT `/api/me/badges/featured` | 본인 JWT; JSON `{"code":"FIRST_SUBMISSION"}` 또는 `{"code":null}` | 204. null이면 자동 선정(최고 등급, 동점 최근); 미획득/알 수 없는 코드 BADGE_NOT_EARNED 404, 잘못된 JSON 400 |
+| GET `/api/groups/{groupId}/members` | 그룹 멤버 JWT | 기존 페이지 응답 각 멤버에 featuredBadge: {code,name,tier,imageKey} 또는 null. 전체 배지·진행도·체인 상태 비노출; 기존 NOT_GROUP_MEMBER 403 적용 |
+| GET `/badges/meta/{CODE}.json` | 공개, 인증 없음 | 200 JSON name,description,image,attributes([{trait_type:"tier",value:등급}]); 모르는 종류/잘못된 확장자 NOT_FOUND 404 |
+| GET `/badges/img/{imageKey}.svg` | 공개, 인증 없음 | 200 image/svg+xml; 알려진 이미지 키만, 나머지 NOT_FOUND 404 |
+| POST `/internal/badges/backfill` | X-Admin-Token; 쿼리 batch/from/dryRun | 200 processedUsers,failedUsers,awarded(코드별 수),lastUserId,done,dryRun. batch 기본 200(1~500), from 기본 0(≥0), dryRun 기본 true(true/false만). 잘못된 파라미터 400, BACKFILL_RUNNING 409 |
+| GET `/internal/badges/chain-status` | X-Admin-Token | 200 아래 상태 필드. 네트워크 호출 없음 |
+
+내부 두 API는 서버 토큰 미설정·헤더 없음·불일치면 모두 NOT_FOUND 404(상수 시간 비교). 일반 사용자 JWT만으로는 접근할 수 없다. 공개 JSON/SVG는 public max-age=3600 캐시다. 단일 배지 retry API와 단일 배지 소각 관리 API는 구현하지 않았다.
+
+| 내부 user_badges.status | API status | tokenId / explorerUrl |
+|---|---|---|
+| ISSUED_OFFCHAIN / EARNED / MINTING | RECORDING | null / null |
+| CONFIRMED | ON_CHAIN | tokenId; 조건 충족 시 링크 |
+| FAILED | FAILED | null / null |
+
+explorerUrl은 CONFIRMED + tokenId + HTTP(S) explorer-base-url일 때 `{base}/token/{contract}?a={tokenId}`. base 끝 `/` 제거, contract는 배지 행의 contract_address, NULL인 과거 행만 현재 contract-address로 폴백한다. 둘 다 없으면 null이다. 메타데이터의 image는 metadata-base-url + `/badges/img/{imageKey}.svg`이다.
+
+아래는 D2 실제 응답의 필드 형태를 유지하되 시각·토큰 번호·공개 컨트랙트는 예시값으로 치환한 것이다(더미 주소이며 배포 정보 아님).
+
+```json
+[{"code":"FIRST_SUBMISSION","name":"첫 제출","description":"첫 번째 미션을 제출했어요.","tier":"COMMON","imageKey":"first_submission","earnedAt":"2026-01-01T12:00:00+09:00","status":"ON_CHAIN","tokenId":"7","explorerUrl":"https://explorer.example/token/0x1111111111111111111111111111111111111111?a=7","featured":true}]
+```
+
+chain-status 필드 전체(수치는 예시, contractAddress는 공개 컨트랙트 더미):
+
+```json
+{"enabled":true,"usable":true,"chainId":84532,"contractAddress":"0x1111111111111111111111111111111111111111","minterBalanceWei":"2000000000000000","balanceCheckedAt":"2026-01-01T12:00:00","paused":false,"rateLimitedUntil":null,"chainMismatch":false,"reissueMode":false,"jobs":{"PENDING":1,"SENT":0,"DONE":1,"DEAD":0},"oldestPendingAgeSeconds":30,"oldestSentAgeSeconds":0,"lastErrorCodes":[{"code":"RPC_UNAVAILABLE","count":1}],"burnJobs":{"PENDING":0,"DONE":1,"DEAD":0}}
+```
+
+minterBalanceWei는 큰 정수 문자열, 아직 조회하지 않았으면 null. balanceCheckedAt/rateLimitedUntil은 서버 로컬 시각 캐시이며 null 가능. 빈 큐의 oldest*AgeSeconds는 0. lastErrorCodes는 PENDING/SENT/DEAD의 상위 5개 사유 코드·건수다. 발급 키 주소·사용자 ID/주소·tx_hash는 포함하지 않는다.
+
+설계상의 `BADGE_EARNED`는 이벤트 의미를 설명한 이름이다. 실제 서버 이벤트는 BadgeAwardedEvent, 저장/응답 알림 type은 **`badge`**, payload는 코드이며 응답 badgeCode로 노출한다. 알림 목록·미읽음 수의 includeBadge 기본 false, 지원 앱이 true로 요청한다. 푸시는 미구현이다.
+
 ## 0-1. 이번 설계에서 확정한 것들
 
 | 항목 | 결정 | 사유 |

@@ -1,5 +1,7 @@
 package com.sapphire.hawe.group.service;
 
+import com.sapphire.hawe.badge.dto.FeaturedBadgeView;
+import com.sapphire.hawe.badge.service.BadgeQueryService;
 import com.sapphire.hawe.global.dto.PageResponse;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.ArrayList;
 
 
@@ -35,10 +38,12 @@ public class MembershipService {
     private final NotificationMapper notifications;
     private final InviteService inviteService;
     private final GroupAccessGuard guard;
+    private final BadgeQueryService badges;
 
     public MembershipService(GroupMapper groupMapper, GroupMemberMapper groupMemberMapper,
             GroupMissionSlotMapper slotMapper, FileStorage storage, FileCleanup fileCleanup,
-            NotificationMapper notifications, InviteService inviteService, GroupAccessGuard guard) {
+            NotificationMapper notifications, InviteService inviteService, GroupAccessGuard guard,
+            BadgeQueryService badges) {
         this.groupMapper = groupMapper;
         this.groupMemberMapper = groupMemberMapper;
         this.slotMapper = slotMapper;
@@ -47,6 +52,7 @@ public class MembershipService {
         this.notifications = notifications;
         this.inviteService = inviteService;
         this.guard = guard;
+        this.badges = badges;
     }
 
     public PageResponse<GroupMemberResponse> listMembers(Long userId, Long groupId, int page, int size) {
@@ -58,11 +64,14 @@ public class MembershipService {
                 safeSize, SeoulTime.today().withDayOfMonth(1));
         long total = groupMemberMapper.countByGroupId(groupId);
 
+        Map<Long, FeaturedBadgeView> featured = badges.featuredBadges(
+                rows.stream().map(GroupMemberRow::getUserId).toList());
+
         List<GroupMemberResponse> content = rows.stream()
                 .map(row -> new GroupMemberResponse(row.getUserId(), row.getNickname(), row.getCharacterKey(),
                         row.getProfileImageUrl() == null ? null : storage.publicUrl(row.getProfileImageUrl()),
                         row.isGroupProfile(), row.getRole(),
-                        row.getSubmissionCountThisMonth(), row.isStampedToday()))
+                        row.getSubmissionCountThisMonth(), row.isStampedToday(), featured.get(row.getUserId())))
                 .toList();
         return PageResponse.of(content, safePage, safeSize, total);
     }
@@ -126,6 +135,8 @@ public class MembershipService {
         groupMapper.deleteAiReviewsByGroupId(groupId);
         groupMapper.deleteSubmissionsByGroupId(groupId);
         groupMapper.deletePokesByGroupId(groupId);
+        groupMapper.deleteBanditAppliedByGroupId(groupId);
+        groupMapper.deleteBanditStatsByGroupId(groupId);
         groupMapper.deleteMissionsByGroupId(groupId);
         slotMapper.deleteByGroupId(groupId);
         groupMapper.deleteInsightsByGroupId(groupId);

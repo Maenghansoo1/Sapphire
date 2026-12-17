@@ -31,6 +31,8 @@ import com.sapphire.hawe.core.data.DataStore
 import com.sapphire.hawe.core.data.GroupsState
 import com.sapphire.hawe.core.net.CalendarRepository
 import com.sapphire.hawe.core.net.DevRepository
+import com.sapphire.hawe.core.net.SearchRepository
+import com.sapphire.hawe.feature.search.SearchScreen
 import com.sapphire.hawe.core.dev.DevMode
 import com.sapphire.hawe.core.net.AuthRepository
 import com.sapphire.hawe.core.net.GroupRepository
@@ -66,7 +68,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface MainRoute {
     @Serializable data object Home : MainRoute
-    @Serializable data object Start : MainRoute
     @Serializable data object CreateGroup : MainRoute
     @Serializable data class JoinGroup(val code: String? = null) : MainRoute
     @Serializable data class GroupInfo(val groupId: Long) : MainRoute
@@ -85,6 +86,7 @@ sealed interface MainRoute {
     @Serializable data object ProfileEdit : MainRoute
     @Serializable data object NotificationSettings : MainRoute
     @Serializable data object PhotoSettings : MainRoute
+    @Serializable data object Search : MainRoute
     @Serializable data object UserInfo : MainRoute
     @Serializable data object ChangePassword : MainRoute
     @Serializable data object AppInfo : MainRoute
@@ -98,7 +100,7 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
     missions: MissionRepository, pokes: PokeRepository, submissions: SubmissionRepository, calendar: CalendarRepository,
     insights: InsightRepository, notifications: NotificationRepository, dev: DevRepository? = null,
     onSwitchUser: (Long) -> Unit = {}, switchBusy: Boolean = false,
-    switchMessage: String? = null, onSwitchMessageShown: () -> Unit = {}) {
+    switchMessage: String? = null, onSwitchMessageShown: () -> Unit = {}, search: SearchRepository? = null) {
     val nav = rememberNavController()
     val context = LocalContext.current
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -157,16 +159,12 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
                     GroupsLoadFailed { retryGroups++ }
                 store.groups.isEmpty() -> StartScreen(onCreateGroup = create, onJoinGroup = join,
                     onMyPage = myPage)
-                else -> HomeScreen(store, onAdd = { nav.navigate(MainRoute.Start) },
+                else -> HomeScreen(store, onCreateGroup = create, onJoinGroup = join,
                     onNotifications = { nav.navigate(MainRoute.Notifications) { launchSingleTop = true } },
                     onMyPage = myPage, onGroup = { groupId ->
                         nav.navigate(MainRoute.Mission(groupId)) { launchSingleTop = true }
                     })
             }
-        }
-        composable<MainRoute.Start> {
-            StartScreen(showsBack = true, onBack = { nav.popBackStack() },
-                onCreateGroup = create, onJoinGroup = join, onMyPage = myPage)
         }
         composable<MainRoute.CreateGroup> {
             CreateGroupScreen(groups, store, session, onBack = { nav.popBackStack() }, onCreated = { id ->
@@ -373,6 +371,7 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
                 onAppInfo = { nav.navigate(MainRoute.AppInfo) { launchSingleTop = true } },
                 onWithdraw = { nav.navigate(MainRoute.Withdraw) { launchSingleTop = true } },
                 onPhotoSettings = { nav.navigate(MainRoute.PhotoSettings) { launchSingleTop = true } },
+                onSearch = if (search != null) ({ nav.navigate(MainRoute.Search) { launchSingleTop = true } }) else null,
                 dev = dev, onDevTools = { nav.navigate(MainRoute.DevTools) { launchSingleTop = true } },
                 onSwitchUser = onSwitchUser, switchBusy = switchBusy,
                 switchMessage = switchMessage, onSwitchMessageShown = onSwitchMessageShown)
@@ -392,6 +391,11 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
         }
         composable<MainRoute.PhotoSettings> {
             PhotoSettingsScreen(onBack = { nav.popBackStack() })
+        }
+        composable<MainRoute.Search> {
+            if (search != null) SearchScreen(search, calendar, store, onBack = { nav.popBackStack() },
+                onOpen = { groupId, missionId -> nav.navigate(MainRoute.Results(groupId, missionId)) { launchSingleTop = true } })
+            else LaunchedEffect(Unit) { nav.popBackStack() }
         }
         composable<MainRoute.UserInfo> {
             UserInfoScreen(session, onBack = { nav.popBackStack() },
