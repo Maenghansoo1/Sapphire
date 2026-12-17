@@ -10,6 +10,8 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import com.sapphire.hawe.core.model.BadgeTier
+import com.sapphire.hawe.core.model.FeaturedBadge
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -20,7 +22,8 @@ class GroupRepositoryTest {
                 override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                     "/api/groups/7" -> response(detail)
                     "/api/groups/7/members?page=0&size=100" -> response("""{"content":[
-                        {"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","hasGroupProfile":true,"submissionCountThisMonth":4,"stampedToday":true},
+                        {"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","hasGroupProfile":true,"submissionCountThisMonth":4,"stampedToday":true,
+                         "featuredBadge":{"code":"STREAK_7","name":"7일 연속","tier":"RARE","imageKey":"streak_7"}},
                         {"userId":8,"nickname":"me","characterKey":"mongsil","role":"member","hasGroupProfile":false}]}""")
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -32,6 +35,8 @@ class GroupRepositoryTest {
             assertEquals(true, group.members.first().stampedToday)
             assertNull(group.members.last().monthlySubmissionCount)
             assertNull(group.members.last().stampedToday)
+            assertEquals(FeaturedBadge("STREAK_7", "7일 연속", BadgeTier.RARE), group.members.first().featuredBadge)
+            assertNull(group.members.last().featuredBadge) // 필드가 없으면 null
         }
     }
 

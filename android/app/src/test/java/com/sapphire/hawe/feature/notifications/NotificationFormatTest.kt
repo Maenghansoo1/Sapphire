@@ -37,6 +37,16 @@ class NotificationFormatTest {
         assertEquals(NotificationTarget.Mission(3), notificationTarget(item(NotificationType.COMMENT, missionId = null), true, true))
     }
 
+    @Test fun badgeOpensAchievementsWithoutGroup() {
+        val badge = AppNotification(9, NotificationType.BADGE, null, "", null, null, null, null, false, now, badgeCode = "STREAK_7")
+        assertEquals(NotificationTarget.Achievement("STREAK_7"), notificationTarget(badge, groupExists = false, canOpenResults = false))
+        assertEquals("새 업적을 달성했어요", notificationText(badge))
+        assertEquals("서버 문장", notificationText(badge.copy(body = "서버 문장")))
+        assertEquals(HIcon.BADGE_TEMP, notificationBadgeIcon(NotificationType.BADGE))
+        // 그룹이 없는 다른 알림은 열 곳이 없어요
+        assertEquals(NotificationTarget.Missing, notificationTarget(item(NotificationType.POKE).copy(groupId = null), true, true))
+    }
+
     @Test fun splitsTodayAndEarlierBySeoulDate() {
         val today = item(NotificationType.POKE, at = Instant.parse("2026-10-18T15:30:00Z")) // 서울 10/19 00:30
         val yesterday = item(NotificationType.POKE, at = Instant.parse("2026-10-18T14:30:00Z")) // 서울 10/18 23:30

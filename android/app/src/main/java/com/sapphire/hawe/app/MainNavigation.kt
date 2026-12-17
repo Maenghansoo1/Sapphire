@@ -33,6 +33,8 @@ import com.sapphire.hawe.core.net.CalendarRepository
 import com.sapphire.hawe.core.net.DevRepository
 import com.sapphire.hawe.core.net.SearchRepository
 import com.sapphire.hawe.feature.search.SearchScreen
+import com.sapphire.hawe.core.net.BadgeRepository
+import com.sapphire.hawe.feature.achievements.AchievementsScreen
 import com.sapphire.hawe.core.dev.DevMode
 import com.sapphire.hawe.core.net.AuthRepository
 import com.sapphire.hawe.core.net.GroupRepository
@@ -87,6 +89,7 @@ sealed interface MainRoute {
     @Serializable data object NotificationSettings : MainRoute
     @Serializable data object PhotoSettings : MainRoute
     @Serializable data object Search : MainRoute
+    @Serializable data class Achievements(val focusCode: String? = null) : MainRoute
     @Serializable data object UserInfo : MainRoute
     @Serializable data object ChangePassword : MainRoute
     @Serializable data object AppInfo : MainRoute
@@ -100,7 +103,8 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
     missions: MissionRepository, pokes: PokeRepository, submissions: SubmissionRepository, calendar: CalendarRepository,
     insights: InsightRepository, notifications: NotificationRepository, dev: DevRepository? = null,
     onSwitchUser: (Long) -> Unit = {}, switchBusy: Boolean = false,
-    switchMessage: String? = null, onSwitchMessageShown: () -> Unit = {}, search: SearchRepository? = null) {
+    switchMessage: String? = null, onSwitchMessageShown: () -> Unit = {}, search: SearchRepository? = null,
+    badges: BadgeRepository? = null) {
     val nav = rememberNavController()
     val context = LocalContext.current
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -359,6 +363,8 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
                         nav.navigate(MainRoute.Mission(target.groupId)) { launchSingleTop = true }
                         nav.navigate(MainRoute.Results(target.groupId, target.missionId)) { launchSingleTop = true }
                     }
+                    is NotificationTarget.Achievement ->
+                        if (badges != null) nav.navigate(MainRoute.Achievements(target.code)) { launchSingleTop = true }
                     NotificationTarget.Missing -> Unit
                 }
             })
@@ -372,6 +378,7 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
                 onWithdraw = { nav.navigate(MainRoute.Withdraw) { launchSingleTop = true } },
                 onPhotoSettings = { nav.navigate(MainRoute.PhotoSettings) { launchSingleTop = true } },
                 onSearch = if (search != null) ({ nav.navigate(MainRoute.Search) { launchSingleTop = true } }) else null,
+                onAchievements = if (badges != null) ({ nav.navigate(MainRoute.Achievements()) { launchSingleTop = true } }) else null,
                 dev = dev, onDevTools = { nav.navigate(MainRoute.DevTools) { launchSingleTop = true } },
                 onSwitchUser = onSwitchUser, switchBusy = switchBusy,
                 switchMessage = switchMessage, onSwitchMessageShown = onSwitchMessageShown)
@@ -395,6 +402,11 @@ fun MainNavHost(session: AppSession, store: DataStore, auth: AuthRepository, pus
         composable<MainRoute.Search> {
             if (search != null) SearchScreen(search, calendar, store, onBack = { nav.popBackStack() },
                 onOpen = { groupId, missionId -> nav.navigate(MainRoute.Results(groupId, missionId)) { launchSingleTop = true } })
+            else LaunchedEffect(Unit) { nav.popBackStack() }
+        }
+        composable<MainRoute.Achievements> { entry ->
+            if (badges != null) AchievementsScreen(badges, entry.toRoute<MainRoute.Achievements>().focusCode,
+                onBack = { nav.popBackStack() })
             else LaunchedEffect(Unit) { nav.popBackStack() }
         }
         composable<MainRoute.UserInfo> {

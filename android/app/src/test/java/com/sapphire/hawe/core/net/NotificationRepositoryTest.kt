@@ -23,7 +23,7 @@ class NotificationRepositoryTest {
                 {"id":3,"type":"hug","groupId":3,"createdAt":"2026-10-19T09:00:00+09:00"}],
                 "page":0,"size":50,"totalPages":1,"totalElements":3}"""))
             val items = NotificationRepository(ApiClient(server.url("/").toString(), InMemoryTokenStore())).list()
-            assertEquals("/api/notifications?page=0&size=50", server.takeRequest().path)
+            assertEquals("/api/notifications?page=0&size=50&includeBadge=true", server.takeRequest().path)
             assertEquals(listOf(1L, 2L), items.map { it.id })
             val poke = items[0]
             assertEquals(NotificationType.POKE, poke.type)
@@ -33,6 +33,21 @@ class NotificationRepositoryTest {
             assertFalse(poke.isRead)
             assertNull(items[1].from)
             assertNull(items[1].body)
+        }
+    }
+
+    @Test fun badgeNotificationHasNoGroupAndOtherGrouplessRowsAreSkipped() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"content":[
+                {"id":4,"type":"badge","groupId":null,"groupName":null,"fromUser":null,"missionId":null,
+                 "body":"새 업적을 달성했어요: 첫 제출","isRead":false,"createdAt":"2026-11-30T10:00:00+09:00","badgeCode":"FIRST_SUBMISSION"},
+                {"id":5,"type":"poke","groupId":null,"createdAt":"2026-11-30T10:00:00+09:00"}]}"""))
+            val items = NotificationRepository(ApiClient(server.url("/").toString(), InMemoryTokenStore())).list()
+            assertEquals(listOf(4L), items.map { it.id })
+            assertEquals(NotificationType.BADGE, items[0].type)
+            assertNull(items[0].groupId)
+            assertEquals("", items[0].groupName)
+            assertEquals("FIRST_SUBMISSION", items[0].badgeCode)
         }
     }
 

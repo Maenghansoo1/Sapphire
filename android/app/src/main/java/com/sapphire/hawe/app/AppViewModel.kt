@@ -12,6 +12,7 @@ import com.sapphire.hawe.core.dev.DevFaults
 import com.sapphire.hawe.core.dev.DevMode
 import com.sapphire.hawe.core.net.ApiClient
 import com.sapphire.hawe.core.net.AuthRepository
+import com.sapphire.hawe.core.net.BadgeRepository
 import com.sapphire.hawe.core.net.CalendarRepository
 import com.sapphire.hawe.core.net.GroupRepository
 import com.sapphire.hawe.core.net.DevRepository
@@ -54,6 +55,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val insights = InsightRepository(api)
     val notifications = NotificationRepository(api)
     val search = SearchRepository(api)
+    val badges = BadgeRepository(api)
     val appSession: AppSession = AppSession(initialState = if (auth.hasSession) AppSession.State.RESTORING else AppSession.State.SIGNED_OUT,
         onCleared = { auth.clearSession(); dataStore.reset() })
     val push = PushCenter()

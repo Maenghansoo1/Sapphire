@@ -37,7 +37,7 @@ private sealed interface NotificationLoad {
     data class Loaded(val items: List<AppNotification>) : NotificationLoad
 }
 
-/** 알림 목록 — 콕·댓글·멘션·반응·미션 도착. 누르면 읽음으로 바꾸고 그 화면으로 가요. */
+/** 알림 목록 — 콕·댓글·멘션·반응·미션 도착·업적. 누르면 읽음으로 바꾸고 그 화면으로 가요. */
 @Composable
 fun NotificationsScreen(repository: NotificationRepository, store: DataStore, onBack: () -> Unit,
     onOpen: (NotificationTarget) -> Unit) {
@@ -65,9 +65,10 @@ fun NotificationsScreen(repository: NotificationRepository, store: DataStore, on
             }
         }
         val missionId = notification.missionId
-        val canOpenResults = missionId != null && (store.todayMission(notification.groupId, missionId)?.didSubmit
-            ?: store.calendarRecord(notification.groupId, missionId)?.didSubmit ?: false)
-        when (val target = notificationTarget(notification, store.group(notification.groupId) != null, canOpenResults)) {
+        val groupId = notification.groupId
+        val canOpenResults = missionId != null && groupId != null && (store.todayMission(groupId, missionId)?.didSubmit
+            ?: store.calendarRecord(groupId, missionId)?.didSubmit ?: false)
+        when (val target = notificationTarget(notification, groupId != null && store.group(groupId) != null, canOpenResults)) {
             NotificationTarget.Missing -> toast.show("더 이상 볼 수 없는 그룹이에요")
             else -> onOpen(target)
         }
@@ -142,7 +143,8 @@ private fun NotificationRow(notification: AppNotification, now: java.time.Instan
                 val from = notification.from
                 if (from != null) HAvatar(from.avatar, size = 40.dp)
                 else Box(Modifier.size(40.dp).background(HColors.accentSubtle, CircleShape), contentAlignment = Alignment.Center) {
-                    HIconView(HIcon.BELL, size = 20.dp, color = HColors.accentPressed)
+                    HIconView(if (notification.type == NotificationType.BADGE) HIcon.BADGE_TEMP else HIcon.BELL,
+                        size = 20.dp, color = HColors.accentPressed)
                 }
                 if (from != null) Box(Modifier.size(20.dp).align(Alignment.BottomEnd).background(HColors.bg, CircleShape)
                     .border(1.dp, HColors.line, CircleShape), contentAlignment = Alignment.Center) {
@@ -155,7 +157,7 @@ private fun NotificationRow(notification: AppNotification, now: java.time.Instan
                     if (notification.isRead) FontWeight.Normal else FontWeight.SemiBold, 1.45f),
                     color = if (notification.isRead) HColors.textBody else HColors.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${notification.groupName} · ${koreanRelativeText(notification.createdAt, now)}",
+                Text(listOfNotNull(notification.groupName.ifBlank { null }, koreanRelativeText(notification.createdAt, now)).joinToString(" · "),
                     style = HType.caption12, color = HColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!notification.isRead) Box(Modifier.padding(top = 7.dp).size(8.dp).background(HColors.accent, CircleShape))
