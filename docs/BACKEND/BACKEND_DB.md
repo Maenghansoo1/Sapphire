@@ -2,7 +2,9 @@
 
 ## 계층 구조
 - **Controller** (REST API 진입점) → **Service** (비즈니스 로직) → **DAO** (MariaDB 접근, MyBatis)
-- 부가 저장소: **로컬 파일 시스템**(이미지, 개발 환경) / **S3**(이미지, 운영 환경 전환 예정), **LLM**(미션 생성 전용, Claude API — B8, 기본 꺼짐), **Qdrant**(벡터 검색, 도입 시 - 필수 X), **SNS/EventBridge**(알림·스케줄)
+- DB: 로컬 개발은 **MariaDB**, 운영은 **AWS RDS MySQL** (`docs/INFRA/RDS_MYSQL_CONFIG.md`). 마이그레이션은 Flyway `V1`~`V4`.
+- 부가 저장소·외부 연결: **로컬 파일 시스템**(이미지, 개발) / **S3**(이미지, 운영 — `STORAGE_TYPE=s3`), **LLM**(미션 문장 생성·검색어 확장 전용, Anthropic Messages API 형식 — 운영은 Bedrock 게이트웨이, 기본 꺼짐), **비전 서비스**(Python FastAPI + CLIP, 사진 주제 적합도, 기본 꺼짐).
+- 쓰지 않는 것: Qdrant(벡터 검색 — 미도입), SNS/EventBridge(설계만 했고 실제로는 Spring `@Scheduled` 와 앱 안 알림을 쓴다).
 
 ---
 
@@ -194,8 +196,8 @@ erDiagram
 - `USERS` 인증 방식 — 소셜 로그인 대신 **이메일/비밀번호 자체 로그인**(`email` + `password_hash`) 사용. 필수 약관 동의 시각을 저장
 - `POKES.type` — `poke`(콕찌르기). 예전 `fling`(똥뿌리기) 행이 남아 있어도 조회에서 무시한다 (2026-10-19 삭제)
 - `SUBMISSIONS.is_late` — 해당 미션의 `MISSIONS.deadline_at`과 `submitted_at`을 비교해 제출 시점에 계산·저장 (정책 확정)
-- `submission_ai_reviews` — 사진 주제 적합도 비동기 결과. `(submission_id, kind)` UNIQUE, `submissions.id` FK. `fit_score`는 DB에만 저장하고 API에는 배지·칭찬 문구만 보낸다. 그룹 삭제·탈퇴 시 제출물보다 먼저 삭제한다 (`VISION_TOPIC_FIT.md`).
-- `SUBMISSIONS.media_url` — 이미지 파일 위치(음성은 2026-10-12 제거). 개발 환경은 로컬 경로 저장, 운영 환경은 S3 URL로 전환 예정. 파일이 없는 틀(글)에서는 NULL
+- `submission_ai_reviews` — 사진 주제 적합도 비동기 결과. `(submission_id, kind)` UNIQUE, `submissions.id` FK. `fit_score`는 DB에만 저장하고, 앱에는 별이 댓글의 `aiDetail`(0~100 으로 바꾼 표시 점수)로만 보인다. 그룹 삭제·탈퇴 시 제출물보다 먼저 삭제한다 (`VISION_TOPIC_FIT.md`).
+- `SUBMISSIONS.media_url` — 이미지 파일 위치(음성은 2026-10-12 제거). DB 에는 저장 키만 두고, 응답할 때 개발 환경은 `/files/...` 경로, 운영 환경(S3)은 짧게 유효한 서명 URL 로 바꿔 준다. 파일이 없는 틀(글)에서는 NULL
 - `COMMENTS.image_url` — 첨부 이미지의 저장 키. API에는 공개 파일 URL을 내려준다. 이미지만 있는 댓글은 `content = ''`로 저장한다.
 - `REACTIONS` — `(submission_id, user_id, sticker_type)` 유니크 키로 같은 멤버의 같은 스티커 중복을 막는다. 서로 다른 스티커는 각각 누를 수 있다.
 - `MISSIONS.template` / `MISSIONS.params` — 미션 틀(예: `TEXT_ACROSTIC`)과 그 빈칸 값(JSON). 틀 목록과 `params` 모양은 `docs/BACKEND/MISSIONS_API.md` §1이 기준
@@ -307,27 +309,38 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 
 ## 2. 서비스 컴포넌트
 
-| Service | 책임 |
+실제 클래스 기준(2026-12-17). 기능별 패키지 `com.sapphire.hawe.<기능>` 아래 `controller`/`service`/`dao`/`domain`/`dto` 로 나뉜다.
+
+| 클래스 (패키지) | 책임 |
 |---|---|
-| `AuthService` | 회원가입/로그인(자체 인증), 비밀번호 해싱, JWT 발급·검증 |
-| `GroupService` | 그룹 생성/초대/설정(하루 미션 수, 슬롯별 시각)/멤버 관리 |
-| `MissionService` | 슬롯별 미션 발행(스케줄러 트리거 → 서버가 틀 선택 → LLM으로 문장·빈칸 생성 → 서버 검증 → 저장, 실패 시 예비 미션), 오늘 열린 미션 목록·단건 조회 |
-| `MissionScheduleService` | 그룹의 슬롯별 유효 발행·마감 시각 계산(지정 없으면 설정 파일의 기본 시각), 설정 변경 시 스케줄 재등록, 다음 발행 예정 시각 계산 |
-| `MissionTemplateValidator` | 틀별 `params` 검증(미션 생성 시)과 제출 필드 검증(제출 시). 틀마다 검증기 1개 |
-| `MissionTemplateSelector` | 슬롯별 틀 선택(하루 내 매체 중복 방지, 하루 1개일 때 어제와 매체 중복 방지, 후보 부족 시 예외 허용, 관계별 선호 없음)과 대상 멤버 지정(빈칸 채우기는 항상, 그림 틀은 설정된 확률). 어제 미션만 조회하고 시드 기반으로 계산 (`MISSIONS_API.md` §6-1) |
-| `SubmissionService` | 제출 처리(지각 판정, 중복 제출 차단), 잠금 해제 여부 판단 |
-| `MissionResultService` | 집계 틀(밸런스 게임)의 그룹 결과 계산 (슬라이더 3종은 2026-10-19 삭제) |
-| `GroupInsightService` | 그룹 월간 요약(활동 지수·최다 반응 등) 계산과 `group_insights` 캐시 관리 (`GROUP_INSIGHTS.md`) |
+| `AuthService` (auth) | 회원가입·이메일 중복 확인·로그인(자체 인증), 비밀번호 해싱·변경, JWT 발급·검증(토큰 버전으로 다른 기기 로그아웃) |
+| `ProfileService` (profile), `CharacterService` (character) | 기본 닉네임·프로필 사진, 프로필 캐릭터 |
+| `WithdrawService` (withdraw) | 회원 탈퇴(그룹장 막기, 관련 데이터 삭제 순서, 커밋 뒤 파일 삭제) |
+| `GroupService` (group) | 그룹 목록·생성·상세·설정(하루 미션 수, 슬롯별 시각) |
+| `InviteService` (group) | 초대 코드 재발급(그룹장), 코드 미리보기(조회 시도 제한) |
+| `MembershipService` (group) | 코드로 가입(정원 검사), 멤버 목록, 나가기(그룹장은 후임자 지정, 마지막 멤버면 그룹 삭제) |
+| `GroupProfileService` (group) | 그룹 안에서만 쓰는 프로필(캐릭터·사진) |
+| `GroupAccessGuard` (group) | 그룹 존재·멤버·그룹장 검사를 한 곳에서 (리팩터링 ①) |
+| `MissionScheduler` · `MissionPublisher` (mission) | 매분 발행 시각이 된 슬롯을 찾아 발행: 틀 선택 → 문장 생성 → 검증 → 저장(`published_at`·`deadline_at` 고정) → 알림. 첫 미션 즉시 발행, 개발자 도구의 강제 발행·리롤 |
+| `MissionTemplateSelector` (mission/domain) | 슬롯별 틀 선택(하루 내 매체 중복 방지, 하루 1개일 때 어제 매체 피하기, 후보 부족 시 완화, 관계별 선호 없음)과 대상 멤버 지정. 시드 기반 (`MISSIONS_API.md` §6-1) |
+| `FallbackMissionGenerator` → `AiMissionGenerator` → `AnthropicClient` (mission) | AI 미션 문장 생성. 실패·꺼짐·실험 랜덤군이면 `PlaceholderMissionGenerator` 의 고정 문장. 입력은 `GroupContextBuilder`(관계·기념일·미션 단위 집계) |
+| `GeneratedMissionValidator` (mission/domain) | AI 결과 재검증(길이·카테고리·빈칸·`[대상]`·금칙어·최근 미션과 유사도) |
+| `MissionService` (mission) | 오늘 열린 미션 목록·단건·틀 목록 조회 |
+| `ExperimentAssigner` · `ExperimentReportService` (mission) | AI vs 랜덤 주제 실험군 배정과 내부 리포트 (`EXPERIMENT_TOPIC.md`) |
+| `SubmissionService` (submission) | 제출(틀별 필드 검증, 지각 판정, 중복 차단), 피드·상세 조회(잠금 규칙 423) |
+| `MissionResultService` (submission) | 집계 틀(밸런스 게임 등)의 그룹 결과 |
+| `TopicFitService` · `VisionClient` · `TopicFitJudge` (submission) | 사진-주제 적합도: 커밋 뒤 비동기로 비전 서비스 호출 → 판정 → `submission_ai_reviews` (`VISION_TOPIC_FIT.md`) |
+| `MascotService` (mascot) | AI 마스코트 "별이"의 반응·댓글(사진 점수, 그림 추측). 그룹 멤버가 아니고 알림을 만들지 않는다 |
+| `CommentService` · `ReactionService` (comment, reaction) | 댓글(멘션·사진 첨부·삭제), 스티커 반응 토글·집계 |
+| `PokeService` (poke) | 콕찌르기(같은 미션·같은 사람에게 종류별 한 번, 이미 낸 사람에게는 불가) → 알림 |
+| `NotificationService` (notification) | 앱 안 알림 생성·목록·읽음 처리. 원격 푸시 발송은 없음 |
+| `CalendarService` (calendar) | 그룹별 월간 달력(도장)과 내 활동 요약(`/api/me/stats`) |
+| `GroupInsightService` (insight) | 그룹 월간 인사이트 계산(Nori 형태소 분석)과 `group_insights` 캐시 (`GROUP_INSIGHTS.md`) |
+| `MissionSearchService` · `QueryExpander` (search) | 지난 미션 검색(Nori 낱말 매칭 + LLM 검색어 확장, 권한 필터) |
+| `FileStorage` (global/storage) | 이미지 저장·URL 만들기. `LocalFileStorage`(개발) / `S3FileStorage`(운영, 비공개 버킷 + 짧은 서명 URL). 그룹 삭제·탈퇴 때 `FileCleanup` 이 커밋 뒤 파일을 지운다 |
+| `Dev*Service` (dev) | 개발자 도구(서버 시계·강제 발행·시드) — 운영에서는 막아야 함 (`API_DESIGN.md` §11) |
 | ~~`GuessService`~~ | 폐기됨 (음성 제거로 정답 맞히기 없음, `MISSIONS_API.md` §4-1) |
-| `FileStorageService` | 이미지 파일 저장/조회 (개발=로컬, 운영=S3로 전환), 형식·크기 검증 |
-| `FeedService` | 그룹 피드 조회 (제출자만 열람 가능하도록 필터링) |
-| `CommentService` | 댓글 작성, @멘션 파싱, 사진 첨부 |
-| `ReactionService` | 스티커 반응 등록/집계 |
-| `PokeService` | 콕찌르기 전송 → 알림 트리거 |
-| `NotificationService` | 알림 생성·조회·읽음 처리, SNS 푸시 발송 |
-| `CalendarService` | 그룹별 월간 달력 조회와 내 통계(`/api/me/stats`) 집계 |
-| `CharacterService` | 캐릭터 목록 조회, 프로필 캐릭터 선택 |
-| `RecallService` (선택) | Qdrant 기반 — 과거 비슷한 감정의 게시물 찾기 |
+| ~~`RecallService`~~ | 만들지 않음 (Qdrant 미도입, §5) |
 
 ---
 
@@ -362,7 +375,7 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 - `GET /api/mission-templates` — 틀 목록과 빈칸/제출 형식
 - `POST /api/missions/{missionId}/submissions` — 미션 제출 (`multipart/form-data`: `file`, `text`, `number`, `guess`, `choice`, `caption` 중 틀이 요구하는 필드만)
   - 개발/운영 환경 공통으로 서버가 파일을 직접 받음 (API 계약 동일)
-  - 저장 위치만 환경별로 다름: 개발 환경은 로컬 디스크, 운영 환경은 내부적으로 S3 업로드 (presigned URL 방식은 사용하지 않음 — 클라이언트 변경 없이 저장소만 전환)
+  - 저장 위치만 환경별로 다름: 개발 환경은 로컬 디스크, 운영 환경은 서버가 S3 비공개 버킷에 올린다. 업로드는 항상 서버를 거치고(클라이언트용 업로드 서명 URL 없음), 내려받기 URL 만 짧게 유효한 서명 URL 이다
 - `GET /api/missions/{missionId}/submissions` — 그룹 피드 (내가 제출했을 때만 200, 아니면 423 Locked)
 - `GET /api/missions/{missionId}/result` — 집계 틀의 그룹 결과 (제출한 사람만, 집계 틀이 아니면 400)
 - `GET /internal/experiments/topic` — AI 주제 vs 랜덤 주제 비교 리포트 (내부용, 헤더 `X-Admin-Token`, 틀리면 404. B9 — `EXPERIMENT_TOPIC.md`)
@@ -396,19 +409,30 @@ ERD와 컬럼 변경 상세는 이 문서의 위 ERD와 아래 "스키마 변경
 ### 그룹 월간 요약
 - `GET /api/groups/{groupId}/insights?month=YYYY-MM` — 월간 요약 (캐시 생성 중이면 202). 상세는 `GROUP_INSIGHTS.md`
 
+### 지난 미션 검색
+- `GET /api/search/missions?q=&groupId=&limit=` — 내 그룹의 지난 미션 검색 (`API_DESIGN.md` §10)
+
+### 개발자 도구
+- `/api/dev/**` — 서버 시계·강제 발행·시드 등 개발·시연용 (`API_DESIGN.md` §11, 운영에서는 막아야 함)
+
 ---
 
-### Group insights cache
+### 그룹 인사이트 캐시 (`group_insights`)
 
-`group_insights` has one row per `(group_id, month)` with `GENERATING`, `READY`, or `FAILED` status, structured JSON payload, generation/expiration timestamps, attempts, and an updated timestamp for five minute abandoned job recovery. It references `groups` and is deleted before group deletion. Results expire through the second day of the following month; after that, they become permanent only when all missions from the month have closed. See [GROUP_INSIGHTS.md](GROUP_INSIGHTS.md).
+`(group_id, month)` 마다 한 행이며 상태는 `GENERATING`·`READY`·`FAILED` 다. 구조화된 JSON 결과, 생성·만료 시각, 시도 횟수, 수정 시각(5분 넘게 멈춘 생성 작업을 되살리는 데 씀)을 둔다. `groups` 를 참조하고 그룹을 지울 때 먼저 지운다. 결과는 다음 달 2일까지 유효하고, 그 뒤에는 그 달의 미션이 모두 닫혔을 때만 영구 결과가 된다. 자세한 내용은 [GROUP_INSIGHTS.md](GROUP_INSIGHTS.md).
 
 ## 4. 비동기·스케줄 처리
-- **EventBridge Scheduler** → 매일 그룹별·슬롯별 발행 시각(지정이 없으면 설정 파일의 기본 발행 시각)에 `MissionService.publishDailyMission(groupId, date, slotNo)` 호출
+- **Spring `@Scheduled`** (`MissionScheduler`, 서울 시각 매분) → 모든 그룹에 `MissionPublisher.publishIfDue(groupId, now)` 호출. 발행 시각(지정이 없으면 설정 파일의 기본 발행 시각)이 지났고 그 슬롯의 오늘 미션이 없으면 발행한다. (처음 설계는 EventBridge Scheduler 였으나 단일 서버라 쓰지 않았다. 발행할 그룹만 고르는 개선은 `TODO_1/2번_우준/B13`, 미착수)
   - 같은 그룹·날짜·슬롯의 미션이 이미 있으면 중단 → 서버가 틀 선택 → LLM으로 `{content, category, params}` 생성 → 서버 검증(`MissionTemplateValidator`) → 대상 지정 틀이면 멤버 1명 무작위 선택 → 저장(`published_at`, `deadline_at` 고정) → `topic` 알림
   - LLM 실패/검증 실패가 반복되면 예비 미션으로 대체 (상세: `docs/BACKEND/MISSIONS_API.md` §6)
-- 미션 발행/댓글/멘션/콕찌르기 커밋 뒤 `NotificationService`가 앱 안 알림을 `NOTIFICATIONS` 테이블에 기록한다. 푸시 발송은 아직 구현하지 않았다.
+- 미션 발행/댓글/멘션/콕찌르기 커밋 뒤 `NotificationService`가 앱 안 알림을 `NOTIFICATIONS` 테이블에 기록한다. 원격 푸시(FCM·APNs) 발송은 구현하지 않았다.
+- 제출 커밋 뒤(`SubmissionCreatedEvent`, AFTER_COMMIT) 비동기 실행기(`AsyncConfig`)에서 사진 적합도 판정(`TopicFitReviewListener`)과 별이 반응·댓글(`MascotListener`)이 돈다. 실패해도 제출은 영향을 받지 않는다.
+- 그룹 인사이트는 요청 때 캐시가 없으면 비동기로 만들고(202), 매달 1일 00:10 에 `InsightScheduler` 가 지난달 것을 미리 만든다.
 
-## 5. Qdrant(VectorDB) 활용 (선택 기능)
+## 5. Qdrant(VectorDB) 활용 (선택 기능 — 미도입)
+
+> 최종 상태: 도입하지 않았다. 지난 미션 검색은 벡터 DB 없이 Nori 낱말 매칭 + LLM 검색어 확장으로 구현했다(`API_DESIGN.md` §10). 아래는 처음 아이디어 기록이다.
+
 - 제출 캡션을 임베딩하여 저장
 - "1년 전 오늘과 비슷한 감정의 글" 같은 회고형 기능에 활용 가능 (마이페이지 확장 아이디어)
 - 초기 MVP에는 필수 아님 — 위 API에는 포함하지 않음, 추후 `RecallService`로 별도 확장

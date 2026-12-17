@@ -1,7 +1,7 @@
-# HA'WE (하위)
+# HA'WE (하웨)
 
 그룹마다 매일 미션이 열리고, 내가 먼저 답해야 그룹원들의 답을 볼 수 있는 모바일 그룹 앱.
-프로젝트 소개는 `docs/FEATURE/PROJECT_OVERVIEW.md` 를 보세요.
+프로젝트 소개는 `docs/FEATURE/PROJECT_OVERVIEW.md`, 전체 문서 안내는 `docs/README.md`, 작업 현황은 `docs/TODO/README.md` 를 보세요.
 
 ## 구성
 
@@ -10,10 +10,12 @@
 | `ios/` | iOS 네이티브 앱 (SwiftUI, iOS 17+, XcodeGen) |
 | `android/` | Android 네이티브 앱 (Kotlin + Jetpack Compose, minSdk 26) |
 | `src/` | 백엔드 (Spring Boot, Java 25, Maven) |
-| `docs/` | 기획·설계 문서 |
+| `ml/quickdraw/` | 그림 인식 모델 학습·평가 (Quick, Draw! CNN → TFLite·Core ML) |
+| `ml/vision-service/` | 사진-주제 적합도 비전 서비스 (Python FastAPI + 다국어 CLIP, ONNX) |
+| `docs/` | 기획·설계·작업 문서 (`docs/README.md`) |
 
 프론트엔드는 iOS·Android 네이티브 앱만 써요. (이전 Cordova 하이브리드 앱은 폐기했어요.)
-두 앱 모두 Spring 서버에 연결돼 있어요 (로그인·그룹·오늘의 미션·제출·결과 피드). 좋아요·댓글·기록 캘린더·프로필 수정 등 서버 API 가 아직 없는 기능은 "준비 중"으로 안내해요.
+두 앱 모두 Spring 서버에 연결돼 있어요 (로그인·그룹·미션·제출·피드·반응·댓글·콕찌르기·달력·인사이트·알림 목록·프로필). 간편 로그인처럼 아직 없는 기능은 "준비 중"으로 안내해요.
 화면·정책 결정 사항과 체험용 초대 코드는 `docs/FRONTEND/APP_DECISIONS.md` 를 보세요.
 
 ## iOS 실행
@@ -64,7 +66,22 @@ export ANDROID_HOME=~/Library/Android/sdk           # 또는 local.properties �
 
 ## 백엔드 실행
 
+- JDK 25 와 MariaDB(로컬, `hawe` 데이터베이스)가 필요해요. 운영(AWS RDS MySQL) 설정은 `docs/INFRA/RDS_MYSQL_CONFIG.md`, 배포 절차는 `docs/INFRA/DEPLOY_RUNBOOK.md`.
+- 서버를 켜면 Flyway 가 `src/main/resources/db/migration/` 의 마이그레이션(V1~V4)을 적용해요.
+
 ```bash
-cp .env.example .env    # DB 접속 정보·JWT secret 입력
+cp .env.example .env    # DB 접속 정보·JWT secret 입력 (.env 는 git 에 올리지 않아요)
 ./mvnw spring-boot:run
+./mvnw test             # 테스트 (일부는 실제 DB 필요)
 ```
+
+AI 기능은 기본으로 꺼져 있어요. `.env` 에서 켜요.
+
+| 기능 | 켜는 값 | 필요한 것 |
+|---|---|---|
+| AI 미션 문장 생성 | `HAWE_MISSION_AI_ENABLED=true` | `LLM_BASE_URL`·`LLM_API_KEY`·`LLM_MODEL`(게이트웨이) 또는 `ANTHROPIC_API_KEY` |
+| 사진-주제 적합도(별이 점수 댓글) | `HAWE_VISION_ENABLED=true` | `ml/vision-service` 실행 (`ml/vision-service/README.md`) |
+| 지난 미션 검색의 AI 검색어 확장 | `HAWE_SEARCH_AI_ENABLED=true` | 미션 AI 와 같은 LLM 설정 |
+
+API 는 `docs/BACKEND/API_DESIGN.md`·`MISSIONS_API.md`, 수동 테스트는 Swagger UI(`/swagger-ui.html`)나 `docs/BACKEND/postman/` 을 쓰세요.
+`/api/dev/**`(개발자 도구)는 인증 없이 열려 있으니 실제 사용자에게 공개하는 서버에서는 막아야 해요.

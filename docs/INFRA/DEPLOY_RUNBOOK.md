@@ -218,10 +218,12 @@ EC2를 다시 켜면 서버는 꺼진 상태이므로 §3-6으로 다시 실행�
 | 1 | **LLM API 키 재발급 요청** | 한때 `.env.example`로 GitHub(비공개 레포)에 올라감. 새 키 받으면 PC·EC2 `.env`만 교체 후 재시작 |
 | 2 | ~~S3를 EC2에 연결~~ | 완료. EC2에 운영 측 IAM Role이 있어 액세스 키 불필요 |
 | 3 | 로컬 DB 초기화 | 팀원 V1 수정으로 로컬 테스트도 `checksum mismatch` → HeidiSQL에서 DROP/CREATE + GRANT |
-| 4 | 미션 프롬프트 파일 EC2에 올리기 | 지금은 기본 프롬프트(`mission-ai/default-prompt.txt`)로 동작. 팀원 프롬프트 2개를 EC2에 올리고 `hawe.mission.ai.prompt-paths`를 `file:` 경로로 지정 |
+| 4 | ~~미션 프롬프트 파일 EC2에 올리기~~ | 해결. 프롬프트를 저장소(`src/main/resources/prompts/`)에 넣어 jar 에 함께 들어간다(기본값 `classpath:prompts/...`) |
 | 5 | systemd 등록 | EC2 재부팅 시 서버 자동 실행 |
-| 6 | 앱(iOS·Cordova)에 서버 주소 연결 | `http://<EC2 IP>:8080`. HTTP라 iOS ATS 예외 / Android cleartext 허용 필요 |
+| 6 | ~~앱(iOS·Android)에 서버 주소 연결~~ | 완료. iOS 는 `Config.xcconfig` 의 `API_BASE_URL` + ATS http 허용(`7f68013`), Android 는 빌드 때 `HAWE_API_BASE_URL`(또는 `-PhaweApiBaseUrl`). Cordova 앱은 폐기 |
 | 7 | 탄력적 IP | IP 고정 (권한 확인 필요) |
-| 8 | SNS 푸시 | Firebase 프로젝트 먼저 필요 |
+| 8 | SNS 푸시 | Firebase 프로젝트 먼저 필요 (미구현) |
+| 9 | 비전 서비스(사진 AI) 설치 | `ml/vision-service/README.md` "ONNX" 대로 설치하고 서버 `.env` 에 `HAWE_VISION_ENABLED=true`, `HAWE_VISION_BASE_URL` (`docs/TEST/문제점.md` 6번) |
+| 10 | 개발자 도구 막기 | `/api/dev/**` 는 인증 없이 열려 있다. 실제 사용자에게 공개하기 전에 막는다 (`API_DESIGN.md` §11) |
 
-> `docs/INFRA/AWS_SERVICES.md`는 초기 초안(MariaDB·Bedrock IAM 기준)이라 실제 구성과 다르다. 이 문서를 기준으로 본다.
+> 이 문서가 배포 구성의 기준이다(예전에 언급하던 초기 초안 `AWS_SERVICES.md` 는 저장소에 없다).
