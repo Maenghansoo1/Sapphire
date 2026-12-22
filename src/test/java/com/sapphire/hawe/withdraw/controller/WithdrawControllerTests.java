@@ -3,6 +3,7 @@ package com.sapphire.hawe.withdraw.controller;
 import com.sapphire.hawe.global.security.JwtTokenProvider;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ class WithdrawControllerTests {
     @Autowired JwtTokenProvider tokens;
     @Autowired FileStorage storage;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
 
     @Test void memberWithdrawalDeletesDependentDataAndInvalidatesToken() throws Exception {
         Long owner = user(), leaving = user();
@@ -88,9 +90,9 @@ class WithdrawControllerTests {
             assertNotEquals(leaving, id("SELECT id FROM users WHERE email=?", email));
         } finally {
             if (count("SELECT COUNT(*) FROM users WHERE id=?", leaving) > 0)
-                groups.leaveGroup(leaving, group, null);
+                memberships.leaveGroup(leaving, group, null);
             if (count("SELECT COUNT(*) FROM `groups` WHERE id=?", group) > 0)
-                groups.leaveGroup(owner, group, null);
+                memberships.leaveGroup(owner, group, null);
             jdbc.update("DELETE FROM users WHERE id IN (?,?)", owner, leaving);
             jdbc.update("DELETE FROM users WHERE email=?", email);
             for (String key : keys) storage.delete(key);
@@ -105,15 +107,15 @@ class WithdrawControllerTests {
             mvc.perform(delete("/api/me").header("Authorization", auth(owner)))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OWNER_MUST_TRANSFER"));
             assertEquals(1, count("SELECT COUNT(*) FROM users WHERE id=?", owner));
-            groups.leaveGroup(friend, group, null);
+            memberships.leaveGroup(friend, group, null);
             mvc.perform(delete("/api/me").header("Authorization", auth(owner))).andExpect(status().isNoContent());
             assertEquals(0, count("SELECT COUNT(*) FROM `groups` WHERE id=?", group));
             assertEquals(0, count("SELECT COUNT(*) FROM users WHERE id=?", owner));
         } finally {
             if (count("SELECT COUNT(*) FROM `groups` WHERE id=?", group) > 0) {
                 if (count("SELECT COUNT(*) FROM group_members WHERE group_id=? AND user_id=?", group, friend) > 0)
-                    groups.leaveGroup(friend, group, null);
-                groups.leaveGroup(owner, group, null);
+                    memberships.leaveGroup(friend, group, null);
+                memberships.leaveGroup(owner, group, null);
             }
             jdbc.update("DELETE FROM users WHERE id IN (?,?)", owner, friend);
         }

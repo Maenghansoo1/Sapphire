@@ -32,7 +32,7 @@ class GroupProfileServiceTests {
     @Mock FileStorage storage;
     GroupProfileService service;
 
-    @BeforeEach void setUp() { service = new GroupProfileService(groups, members, characters, storage); }
+    @BeforeEach void setUp() { service = new GroupProfileService(new GroupAccessGuard(groups, members), members, characters, storage); }
 
     @Test void checksGroupAndMembershipBeforeChangingAnything() {
         assertEquals(GroupErrorCode.GROUP_NOT_FOUND,

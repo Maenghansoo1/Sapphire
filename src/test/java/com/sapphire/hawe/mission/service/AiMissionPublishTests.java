@@ -3,6 +3,7 @@ package com.sapphire.hawe.mission.service;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ class AiMissionPublishTests {
 
     @MockitoBean AnthropicClient client;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper objectMapper;
 
@@ -69,7 +71,7 @@ class AiMissionPublishTests {
                 assertTrue(sent.contains("\"그룹 관계\":\"연인\""));
             }
         } finally {
-            if (groupId != null) groups.leaveGroup(owner, groupId, null);
+            if (groupId != null) memberships.leaveGroup(owner, groupId, null);
             jdbc.update("DELETE FROM users WHERE id = ?", owner);
         }
     }

@@ -24,6 +24,8 @@ data class GroupMember(
     val isOwner: Boolean = false,
     val monthlySubmissionCount: Int? = null,
     val stampedToday: Boolean? = null,
+    /** 그 멤버의 대표 배지(TODO_4/A1). 받은 배지가 없으면 null */
+    val featuredBadge: FeaturedBadge? = null,
 ) { val displayed: Profile get() = groupProfile ?: defaultProfile }
 
 data class GroupDetail(

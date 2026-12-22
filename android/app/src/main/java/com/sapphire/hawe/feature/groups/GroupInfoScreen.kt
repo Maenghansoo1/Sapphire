@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.sapphire.hawe.core.data.DataStore
 import com.sapphire.hawe.core.model.GroupDetail
 import com.sapphire.hawe.core.model.GroupMember
+import com.sapphire.hawe.core.model.FeaturedBadge
+import com.sapphire.hawe.feature.achievements.tierColor
 import com.sapphire.hawe.designsystem.assets.HIcon
 import com.sapphire.hawe.designsystem.assets.HIconView
 import com.sapphire.hawe.designsystem.components.*
@@ -124,6 +126,7 @@ fun GroupInfoScreen(id: Long, store: DataStore, groups: GroupRepository, session
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(member.displayed.nickname, style = HType.plex(15, FontWeight.Medium), color = HColors.ink,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            member.featuredBadge?.let { FeaturedBadgeMark(it) }
                             memberBadge(member)?.let {
                                 Text(it, style = HType.caption12, color = HColors.textSecondary, maxLines = 1)
                             }
@@ -236,6 +239,13 @@ private fun MemberInfoSheet(member: GroupMember, onDismiss: () -> Unit) {
             Text(member.displayed.nickname, style = HType.plex(20, FontWeight.Bold), color = HColors.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             memberBadge(member)?.let { Text(it, style = HType.caption13, color = HColors.textSecondary) }
+            member.featuredBadge?.let { badge ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FeaturedBadgeMark(badge)
+                    Text("${badge.name} · ${badge.tier.label}", style = HType.caption13, color = HColors.textSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 MemberStatRow("이번 달 제출", member.monthlySubmissionCount?.let { "${it}회" } ?: "-")
                 MemberStatRow("오늘 제출", member.stampedToday?.let { if (it) "완료" else "아직" } ?: "-")
@@ -276,5 +286,16 @@ private fun TopicTimeSheet(initial: LocalTime, onDismiss: () -> Unit, onConfirm:
                     { minute = it }, Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** 멤버 닉네임 옆 대표 배지 표시(TODO_4/A1 결정 8). 이름·등급만 낭독하고 기록 상태는 보이지 않아요. */
+@Composable
+private fun FeaturedBadgeMark(badge: FeaturedBadge) {
+    val color = tierColor(badge.tier)
+    Box(Modifier.size(20.dp).background(color.copy(alpha = 0.12f), CircleShape)
+        .semantics { contentDescription = "대표 배지 ${badge.name}, ${badge.tier.label} 등급" },
+        contentAlignment = Alignment.Center) {
+        HIconView(HIcon.BADGE_TEMP, size = 13.dp, color = color)
     }
 }

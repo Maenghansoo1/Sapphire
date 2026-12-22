@@ -6,9 +6,8 @@ import com.sapphire.hawe.global.exception.CommonErrorCode;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.global.storage.FileTypeDetector;
 import com.sapphire.hawe.global.time.SeoulTime;
-import com.sapphire.hawe.group.dao.GroupMemberMapper;
 import com.sapphire.hawe.group.dto.MemberProfileResponse;
-import com.sapphire.hawe.group.service.GroupErrorCode;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionRow;
 import com.sapphire.hawe.mission.service.MissionErrorCode;
@@ -21,6 +20,7 @@ import com.sapphire.hawe.submission.dao.SubmissionInsertRow;
 import com.sapphire.hawe.submission.dao.SubmissionMapper;
 import com.sapphire.hawe.submission.dao.SubmissionRow;
 import com.sapphire.hawe.submission.domain.SubmissionCreatedEvent;
+import com.sapphire.hawe.submission.domain.SubmissionRecordedEvent;
 import com.sapphire.hawe.submission.dto.SubmissionResponse;
 import com.sapphire.hawe.submission.dto.ReactionSummary;
 import java.io.IOException;
@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 public class SubmissionService {
     private static final Logger log = LoggerFactory.getLogger(SubmissionService.class);
     private final MissionMapper missions;
-    private final GroupMemberMapper members;
+    private final GroupAccessGuard guard;
     private final SubmissionMapper submissions;
     private final FileStorage storage;
     private final ObjectMapper json;
@@ -56,10 +56,10 @@ public class SubmissionService {
     private final CommentMapper comments;
     private final ApplicationEventPublisher events;
 
-    public SubmissionService(MissionMapper missions, GroupMemberMapper members, SubmissionMapper submissions,
+    public SubmissionService(MissionMapper missions, GroupAccessGuard guard, SubmissionMapper submissions,
             FileStorage storage, ObjectMapper json, ReactionMapper reactions, CommentMapper comments,
             ApplicationEventPublisher events) {
-        this.missions = missions; this.members = members; this.submissions = submissions;
+        this.missions = missions; this.guard = guard; this.submissions = submissions;
         this.storage = storage; this.json = json; this.reactions = reactions; this.comments = comments;
         this.events = events;
     }
@@ -69,7 +69,7 @@ public class SubmissionService {
             MultiValueMap<String, MultipartFile> files) {
         MissionRow mission = missions.findById(missionId, userId);
         if (mission == null) throw new BusinessException(MissionErrorCode.MISSION_NOT_FOUND);
-        requireMember(mission.getGroupId(), userId);
+        guard.requireMember(mission.getGroupId(), userId);
         if (!missions.isCurrent(missionId)) throw new BusinessException(MissionErrorCode.MISSION_CLOSED);
         if (submissions.existsByMissionIdAndUserId(missionId, userId))
             throw new BusinessException(SubmissionErrorCode.ALREADY_SUBMITTED);
@@ -153,6 +153,8 @@ public class SubmissionService {
             if (key != null) storage.delete(key);
             throw new BusinessException(SubmissionErrorCode.ALREADY_SUBMITTED);
         }
+        try { events.publishEvent(new SubmissionRecordedEvent(row.getId(), userId)); }
+        catch (RuntimeException e) { log.warn("Badge event failed for submission {}", row.getId(), e); }
         if (key != null && ("PHOTO_NOW".equals(template) || "PHOTO_COLOR".equals(template)
                 || "DRAW_SKETCH".equals(template) || "DRAW_A_TO_B".equals(template))) {
             try { events.publishEvent(new SubmissionCreatedEvent(row.getId(), template, aiGuess)); }
@@ -165,7 +167,7 @@ public class SubmissionService {
     public PageResponse<SubmissionResponse> feed(Long userId, Long missionId, int page, int size) {
         MissionRow mission = missions.findById(missionId, userId);
         if (mission == null) throw new BusinessException(MissionErrorCode.MISSION_NOT_FOUND);
-        requireMember(mission.getGroupId(), userId);
+        guard.requireMember(mission.getGroupId(), userId);
         requireSubmitted(missionId, userId);
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(100, size));
@@ -184,7 +186,7 @@ public class SubmissionService {
     public SubmissionRow requireAccessible(Long userId, Long submissionId) {
         SubmissionRow row = submissions.findDetailById(submissionId);
         if (row == null) throw new BusinessException(SubmissionErrorCode.SUBMISSION_NOT_FOUND);
-        requireMember(row.getGroupId(), userId);
+        guard.requireMember(row.getGroupId(), userId);
         requireSubmitted(row.getMissionId(), userId);
         return row;
     }
@@ -203,10 +205,6 @@ public class SubmissionService {
                 counts.getOrDefault(row.getId(), 0))).toList();
     }
 
-    private void requireMember(Long groupId, Long userId) {
-        if (!members.existsByGroupIdAndUserId(groupId, userId))
-            throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
-    }
     private void requireSubmitted(Long missionId, Long userId) {
         if (!submissions.existsByMissionIdAndUserId(missionId, userId))
             throw new BusinessException(SubmissionErrorCode.FEED_LOCKED);

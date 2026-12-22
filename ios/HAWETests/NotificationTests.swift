@@ -41,6 +41,34 @@ final class NotificationTests: XCTestCase {
         XCTAssertNil(items[1].body)
     }
 
+    func testBadgeNotificationHasNoGroupAndGrouplessOthersAreSkipped() async throws {
+        StubProtocol.respond(200, #"""
+        {"content":[
+          {"id":4,"type":"badge","groupId":null,"groupName":null,"fromUser":null,"missionId":null,
+           "body":"새 업적을 달성했어요: 첫 제출","isRead":false,"createdAt":"2026-11-30T10:00:00+09:00","badgeCode":"FIRST_SUBMISSION"},
+          {"id":5,"type":"poke","groupId":null,"createdAt":"2026-11-30T10:00:00+09:00"}]}
+        """#)
+        let items = try await NotificationRepository(api: api).list()
+        XCTAssertEqual(StubProtocol.requests.first?.url?.query?.contains("includeBadge=true"), true)
+        XCTAssertEqual(items.map(\.id), [4])
+        XCTAssertEqual(items[0].type, .badge)
+        XCTAssertNil(items[0].groupID)
+        XCTAssertEqual(items[0].groupName, "")
+        XCTAssertEqual(items[0].badgeCode, "FIRST_SUBMISSION")
+    }
+
+    func testBadgeOpensAchievementsWithoutGroup() {
+        var badge = item(.badge, from: nil, missionID: nil)
+        badge.groupID = nil
+        badge.badgeCode = "STREAK_7"
+        XCTAssertEqual(NotificationFormat.target(badge, groupExists: false, canOpenResults: false), .achievement(code: "STREAK_7"))
+        XCTAssertEqual(NotificationFormat.text(badge), "새 업적을 달성했어요")
+        XCTAssertEqual(NotificationFormat.badgeIcon(.badge), .badgeTemp)
+        var groupless = item(.poke)
+        groupless.groupID = nil
+        XCTAssertEqual(NotificationFormat.target(groupless, groupExists: true, canOpenResults: true), .missing)
+    }
+
     func testMarkReadUsesPatch() async throws {
         StubProtocol.respond(204, "")
         StubProtocol.respond(204, "")

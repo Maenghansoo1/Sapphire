@@ -8,9 +8,12 @@
 
 | | 상태 |
 |---|---|
-| iOS (`ios/`, SwiftUI) | Figma 31개 화면 전부 구현. 데이터는 앱 안 임시 저장소(`Core/Data/DataStore.swift`) |
-| Android (`android/`, Kotlin + Compose) | iOS 와 같은 화면 전부 구현 (`ANDROID.md` 0~9단계). 데이터는 `core/data/DataStore.kt` |
-| 서버 연결 | 아직 안 함 — 두 앱 `DataStore` 공개 함수 안쪽만 Spring Boot API 호출로 바꿀 예정 |
+| iOS (`ios/`, SwiftUI) | Figma 31개 화면 + 이후 기능(새 틀·찰떡상·그림 인식·인사이트·알림 목록·개발자 모드) 구현. Android 1차 기능을 모두 이식(TODO_1 A5) |
+| Android (`android/`, Kotlin + Compose) | iOS 와 같은 화면 + 2차 기능(그리는 중 실시간 AI 추측, 사진 얼굴 모자이크)까지 구현 |
+| 서버 연결 | **완료** — 두 앱 모두 `core/net`(Android)·`Core/Net`(iOS) 의 Repository 로 Spring Boot API 를 부른다. 서버 주소는 Android 빌드 시 `HAWE_API_BASE_URL`, iOS `Config.xcconfig` 의 `API_BASE_URL` |
+| 아직 없는 것 | 원격 푸시(FCM·APNs), 간편 로그인, 지난 미션 검색 화면, iOS 의 실시간 추측·얼굴 모자이크 |
+
+> 2026-12-17 갱신. 아래 "정해진 것"은 처음 앱을 만들 때(2026-10-12) 정한 내용이다.
 
 ## 정해진 것 (사용자 결정)
 
@@ -27,7 +30,7 @@
 - 지난 날짜도 내가 안 올린 날은 결과를 못 봐요 (서버에서도 막아야 해요).
 - 15 캘린더 날짜 밑에는 유형 이름 전체(그림·사진·글). 음성은 2026-10-12 음성 기능 제거로 없어졌어요(09 음성 화면·13 음성 결과·마이크 권한도 제거됨).
 - 마이페이지 계정 표시: 가입한 이메일, 간편 로그인으로 가입했을 때만 "○○ 로그인" 줄.
-- 프로필 캐릭터는 앱 기준 7종(`mongsil` 등). 서버도 `V5__align_characters_with_apps.sql` 로 맞췄어요 (별이 `star` 삭제).
+- 프로필 캐릭터는 앱 기준 7종(`mongsil` 등). 서버도 같은 7종을 `V2__seed_characters.sql` 로 넣어요 (마이그레이션을 V1~V4 로 다시 정리하면서 옛 `V5__align_characters_with_apps.sql` 내용이 합쳐졌어요. 캐릭터 `star` 는 없어요 — 마스코트 "별이"는 캐릭터가 아니라 AI 계정이에요).
 - 알림 권한은 로그인 후 첫 진입에 물어요.
 - 초대 링크는 제공하지 않고 초대 코드만 사용해요.
 

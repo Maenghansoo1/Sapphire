@@ -5,6 +5,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.insight.dao.InsightMapper;
 import com.sapphire.hawe.insight.dao.InsightRow;
@@ -22,7 +23,7 @@ class GroupInsightServiceTests {
     GroupMemberMapper members = mock(GroupMemberMapper.class);
     InsightMapper mapper = mock(InsightMapper.class);
     InsightGenerator generator = mock(InsightGenerator.class);
-    GroupInsightService service = new GroupInsightService(groups, members, mapper, generator,
+    GroupInsightService service = new GroupInsightService(new GroupAccessGuard(groups, members), mapper, generator,
             new InsightProperties(true, Duration.ofMinutes(30), 10, 2), mock(FileStorage.class), new ObjectMapper());
     YearMonth month = YearMonth.now(com.sapphire.hawe.global.time.SeoulTime.ZONE);
 

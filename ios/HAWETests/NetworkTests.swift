@@ -16,12 +16,14 @@ final class NetworkTests: XCTestCase {
 
     func testGroupDetailMapsMemberSubmissionStats() async throws {
         StubProtocol.respond(path: "/api/groups/7", 200, #"{"id":7,"name":"친구들","ownerId":5,"relationType":"FRIEND","createdAt":"2026-10-01T09:00:00+09:00","memberCount":2,"maxMembers":6,"inviteCode":"ABC123","inviteUrl":"https://example.com/invite","dailyMissionCount":1,"missionSlots":[],"missionCount":0}"#)
-        StubProtocol.respond(path: "/api/groups/7/members", 200, #"{"content":[{"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","submissionCountThisMonth":4,"stampedToday":true},{"userId":8,"nickname":"me","role":"member"}]}"#)
+        StubProtocol.respond(path: "/api/groups/7/members", 200, #"{"content":[{"userId":5,"nickname":"owner","characterKey":"gamja","role":"owner","submissionCountThisMonth":4,"stampedToday":true,"featuredBadge":{"code":"STREAK_7","name":"7일 연속","tier":"RARE","imageKey":"streak_7"}},{"userId":8,"nickname":"me","role":"member"}]}"#)
         let group = try await GroupRepository(api: api).detail(groupID: 7, myUserID: 8)
         XCTAssertEqual(group.members.first?.monthlySubmissionCount, 4)
         XCTAssertEqual(group.members.first?.stampedToday, true)
         XCTAssertNil(group.members.last?.monthlySubmissionCount)
         XCTAssertNil(group.members.last?.stampedToday)
+        XCTAssertEqual(group.members.first?.featuredBadge, FeaturedBadge(code: "STREAK_7", name: "7일 연속", tier: .rare))
+        XCTAssertNil(group.members.last?.featuredBadge)
     }
 
     func testRestoreRetriesServerFailure() async throws {

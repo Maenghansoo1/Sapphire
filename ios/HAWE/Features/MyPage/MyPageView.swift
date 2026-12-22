@@ -263,6 +263,7 @@ struct MyPageView: View {
     /// 목록 줄 48
     private var menu: some View {
         VStack(spacing: 0) {
+            HListRow("업적", height: 48) { path.append(.achievements(focusCode: nil)) }
             HListRow("알림 설정", height: 48) { path.append(.myPage(.notifications)) }
             HListRow("유저 정보", height: 48) { path.append(.myPage(.userInfo)) }
             HListRow("앱 정보", height: 48) { path.append(.myPage(.appInfo)) }

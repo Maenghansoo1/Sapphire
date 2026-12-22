@@ -13,7 +13,7 @@ class InsightSchedulerTests {
     @Test void startsOnlyGroupsWithoutReadyCacheAndContinuesAfterError() {
         InsightMapper mapper = mock(InsightMapper.class);
         InsightGenerator generator = mock(InsightGenerator.class);
-        var service = new GroupInsightService(null, null, mapper, generator,
+        var service = new GroupInsightService(null, mapper, generator,
                 new InsightProperties(true, Duration.ofMinutes(30), 10, 2), null, null);
         LocalDate today = LocalDate.of(2026, 10, 1);
         when(mapper.findGroupIdsWithMissions(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30)))
@@ -29,7 +29,7 @@ class InsightSchedulerTests {
 
     @Test void disabledSkipsDatabase() {
         InsightMapper mapper = mock(InsightMapper.class);
-        var service = new GroupInsightService(null, null, mapper, mock(InsightGenerator.class),
+        var service = new GroupInsightService(null, mapper, mock(InsightGenerator.class),
                 new InsightProperties(false, Duration.ofMinutes(30), 10, 2), null, null);
         service.generatePreviousMonth(LocalDate.of(2026, 10, 1));
         verifyNoInteractions(mapper);

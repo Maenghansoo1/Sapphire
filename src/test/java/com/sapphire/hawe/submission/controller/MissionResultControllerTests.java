@@ -5,6 +5,7 @@ import com.sapphire.hawe.global.time.SeoulTime;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +26,7 @@ class MissionResultControllerTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired JwtTokenProvider tokens;
 
     @Test void balanceSubmitsAndShowsGroupResults() throws Exception {
@@ -77,8 +79,11 @@ class MissionResultControllerTests {
         } finally {
             if (groupId != null) {
                 jdbc.update("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", groupId, member);
-                groups.leaveGroup(owner, groupId, null);
+                memberships.leaveGroup(owner, groupId, null);
             }
+            jdbc.update("DELETE FROM user_badges WHERE user_id IN (?, ?)", owner, member);
+            jdbc.update("DELETE FROM notifications WHERE to_user_id IN (?, ?) OR from_user_id IN (?, ?)",
+                    owner, member, owner, member);
             jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
         }
     }

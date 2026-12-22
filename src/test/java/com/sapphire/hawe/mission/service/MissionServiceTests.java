@@ -8,6 +8,7 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.time.SeoulTime;
 import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.group.dao.GroupMissionSlotMapper;
 import com.sapphire.hawe.group.domain.Group;
 import com.sapphire.hawe.group.domain.GroupMissionSlot;
@@ -54,7 +55,7 @@ class MissionServiceTests {
 
     @BeforeEach
     void setUp() {
-        service = new MissionService(missions, groups, members, slots, users,
+        service = new MissionService(missions, new GroupAccessGuard(groups, members), slots, users,
                 new MissionProperties(LocalTime.of(9, 0), LocalTime.of(23, 0), 5, MissionTemplateSelector.MVP_POOL), new ObjectMapper(), pokes);
     }
 

@@ -3,12 +3,14 @@ package com.sapphire.hawe.submission.service;
 import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
+import com.sapphire.hawe.group.service.GroupAccessGuard;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.dao.MissionRow;
 import com.sapphire.hawe.submission.dao.SubmissionInsertRow;
 import com.sapphire.hawe.submission.dao.SubmissionMapper;
 import com.sapphire.hawe.submission.dao.SubmissionRow;
 import com.sapphire.hawe.submission.domain.SubmissionCreatedEvent;
+import com.sapphire.hawe.submission.domain.SubmissionRecordedEvent;
 import com.sapphire.hawe.submission.dto.SubmissionResponse;
 import com.sapphire.hawe.reaction.dao.ReactionMapper;
 import com.sapphire.hawe.comment.dao.CommentMapper;
@@ -41,7 +43,7 @@ class SubmissionServiceTests {
     ReactionMapper reactions = mock(ReactionMapper.class);
     CommentMapper comments = mock(CommentMapper.class);
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    SubmissionService service = new SubmissionService(missions, members, submissions, storage,
+    SubmissionService service = new SubmissionService(missions, new GroupAccessGuard(null, members), submissions, storage,
             new ObjectMapper(), reactions, comments, events);
     MissionRow mission = new MissionRow();
 
@@ -176,17 +178,26 @@ class SubmissionServiceTests {
         submitForEvent("PHOTO_GALLERY");
         submitForEvent("DRAW_SKETCH");
         submitForEvent("TEXT_FILL_BLANK");
-        ArgumentCaptor<SubmissionCreatedEvent> emitted = ArgumentCaptor.forClass(SubmissionCreatedEvent.class);
-        verify(events, times(3)).publishEvent(emitted.capture());
+        ArgumentCaptor<Object> emitted = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(8)).publishEvent(emitted.capture());
+        verify(events, times(5)).publishEvent(new SubmissionRecordedEvent(99L, 3L));
         assertEquals(List.of(new SubmissionCreatedEvent(99L, "PHOTO_NOW", null),
                 new SubmissionCreatedEvent(99L, "PHOTO_COLOR", null),
-                new SubmissionCreatedEvent(99L, "DRAW_SKETCH", null)), emitted.getAllValues());
+                new SubmissionCreatedEvent(99L, "DRAW_SKETCH", null)), emitted.getAllValues().stream()
+                .filter(SubmissionCreatedEvent.class::isInstance).toList());
     }
 
     @Test void eventPublicationFailureDoesNotFailSubmission() {
         doThrow(new IllegalStateException("event bus failed")).when(events).publishEvent(any(SubmissionCreatedEvent.class));
+        doThrow(new IllegalStateException("badge event failed")).when(events).publishEvent(any(SubmissionRecordedEvent.class));
         SubmissionResponse created = assertDoesNotThrow(() -> submitForEvent("PHOTO_NOW"));
         assertEquals(99L, created.id());
+    }
+
+    @Test void duplicateInsertDoesNotPublishRecordedEvent() {
+        doThrow(new DuplicateKeyException("duplicate")).when(submissions).insert(any());
+        assertEquals("ALREADY_SUBMITTED", error(fields("text", "hello"), new LinkedMultiValueMap<>()));
+        verify(events, never()).publishEvent(any(SubmissionRecordedEvent.class));
     }
 
     @Test void drawingAcceptsOptionalGuessButPhotoRejectsIt() {

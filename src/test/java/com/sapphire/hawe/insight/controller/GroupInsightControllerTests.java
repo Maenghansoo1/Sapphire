@@ -3,6 +3,7 @@ package com.sapphire.hawe.insight.controller;
 import com.jayway.jsonpath.JsonPath;
 import com.sapphire.hawe.global.security.JwtTokenProvider;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.UUID;
@@ -23,6 +24,7 @@ class GroupInsightControllerTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtTokenProvider tokens;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
 
     @Test void generatesThenServesCachedMetadataOnly() throws Exception {
         String suffix = UUID.randomUUID().toString();
@@ -64,7 +66,7 @@ class GroupInsightControllerTests {
             mvc.perform(get("/api/groups/" + group + "/insights?month=2026-13").header("Authorization", auth))
                     .andExpect(status().isBadRequest());
         } finally {
-            groups.leaveGroup(user, group, null);
+            memberships.leaveGroup(user, group, null);
             jdbc.update("DELETE FROM users WHERE id=?", user);
         }
     }

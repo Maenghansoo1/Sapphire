@@ -25,6 +25,7 @@ import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.GroupResponse;
 import com.sapphire.hawe.group.service.GroupErrorCode;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.mission.dao.MissionInsertRow;
 import com.sapphire.hawe.mission.dao.MissionMapper;
 import com.sapphire.hawe.mission.domain.GenerationSource;
@@ -55,6 +56,7 @@ public class DevSeedService {
     private final PasswordEncoder passwords;
     private final JwtTokenProvider tokens;
     private final GroupService groupService;
+    private final MembershipService membershipService;
     private final GroupMapper groups;
     private final GroupMemberMapper members;
     private final MissionMapper missions;
@@ -66,11 +68,11 @@ public class DevSeedService {
     private final ObjectMapper json;
 
     public DevSeedService(UserMapper users, CharacterMapper characters, PasswordEncoder passwords,
-            JwtTokenProvider tokens, GroupService groupService, GroupMapper groups, GroupMemberMapper members,
+            JwtTokenProvider tokens, GroupService groupService, MembershipService membershipService, GroupMapper groups, GroupMemberMapper members,
             MissionMapper missions, SubmissionMapper submissions, ReactionMapper reactions, CommentMapper comments,
             DevMapper dev, MissionProperties missionProperties, ObjectMapper json) {
         this.users = users; this.characters = characters; this.passwords = passwords; this.tokens = tokens;
-        this.groupService = groupService; this.groups = groups; this.members = members; this.missions = missions;
+        this.groupService = groupService; this.membershipService = membershipService; this.groups = groups; this.members = members; this.missions = missions;
         this.submissions = submissions; this.reactions = reactions; this.comments = comments; this.dev = dev;
         this.missionProperties = missionProperties; this.json = json;
     }
@@ -184,8 +186,8 @@ public class DevSeedService {
         Group group = groups.findById(groupId);
         if (group == null) throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
         for (Long userId : members.findUserIdsByGroupId(groupId))
-            if (!userId.equals(group.getOwnerId())) groupService.leaveGroup(userId, groupId, null);
-        groupService.leaveGroup(group.getOwnerId(), groupId, null);
+            if (!userId.equals(group.getOwnerId())) membershipService.leaveGroup(userId, groupId, null);
+        membershipService.leaveGroup(group.getOwnerId(), groupId, null);
     }
 
     @Transactional

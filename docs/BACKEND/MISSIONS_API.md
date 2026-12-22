@@ -1,6 +1,6 @@
 # HA'WE — 미션 / 제출 API 설계
 
-`docs/FEATURE/MISSIONS.md`의 미션 템플릿(틀)을 기준으로 미션·제출 API를 설계한 문서. 미션 조회와 임시 생성기는 구현되었고 제출·피드는 아직 설계 단계다.
+`docs/FEATURE/MISSIONS.md`의 미션 템플릿(틀)을 기준으로 미션·제출 API를 설계한 문서. 미션 발행·조회, 제출·피드·집계 결과, AI 문장 생성, 주제 실험까지 모두 구현되어 있다(2026-12-17 기준). 지금 기본 발행 풀은 6종이다(§6-1).
 공통 규칙(Base path, 인증, 에러 형식, 페이지네이션, camelCase, ISO-8601)은 `API_DESIGN.md` §0을 따른다.
 
 ## 0. 핵심 개념
@@ -61,7 +61,7 @@
 | 글 | 한 줄 후기 | `TEXT_REVIEW` | S | 없음 | `number`(별점 1~5), `text`(한 줄) | 1차 |
 | 글 | 밸런스 게임 | `TEXT_BALANCE` | V | `optionA`, `optionB` | `choice`(`A`/`B`), `caption`(이유, 선택) | 1차 |
 | 글 | 빈칸 채우기 | `TEXT_FILL_BLANK` | T | `sentence`(`___` 1개 포함), `targetUserId` | `text` | 1차 ⚠ §8 |
-| 그림 | 30초 스케치 | `DRAW_SKETCH` | S/T | `subject` 또는 `targetUserId`, `seconds` | `file`(이미지) | 1차 |
+| 그림 | 30초 스케치 | `DRAW_SKETCH` | S/T | `subject` 또는 `targetUserId`, `seconds` | `file`(이미지) | 1차 · **2026-10-19 발행 중단**(예전 미션 표시만) |
 | 그림 | A를 B로 | `DRAW_A_TO_B` | S/T | `a`(또는 `targetUserId`), `b` | `file`(이미지) | 1차 |
 | 글 | 끝말 이어쓰기 | `TEXT_RELAY` | R | `startSentence` | 2차 | 2차 |
 | 그림 | 이어 그리기 | `DRAW_RELAY` | R | 시작 그림 | 2차 | 2차 |
@@ -324,6 +324,41 @@ V 유형 틀(지금은 `TEXT_BALANCE`만. 슬라이더 3종은 2026-10-19 삭제
 
 ---
 
+## 5-1. 지난 미션 검색 (TODO_2/B1, 2026-11-16 구현됨 — 초안, B4 에서 최종 갱신)
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/search/missions?q=&groupId=&limit=` | 키워드로 내가 볼 수 있는 지난 미션 문장 찾기 |
+
+- `q`(필수): 글자·숫자·공백만 남기고(특수문자는 띄어쓰기로) 소문자로 바꾼 뒤 **2~50자**. 아니면 400 `VALIDATION_ERROR`.
+- `groupId`(선택): 그 그룹만. 없는 그룹 404 `GROUP_NOT_FOUND`, 내 그룹이 아니면 403 `NOT_GROUP_MEMBER`(그룹 API 와 같은 방식).
+- `limit`(선택): 1~50, 기본 20. 범위 밖이면 400.
+
+**보이는 미션(권한, SQL 에서 거름):** 내가 **지금 멤버인** 그룹의 미션 중 **닫힌 미션**(같은 슬롯에 다음 미션이 열린 것, 인사이트와 같은 기준) **또는 내가 낸 미션**. 지금 열려 있고 내가 아직 안 낸 미션은 빠진다. 그룹을 나가면 그 그룹 미션은 안 나온다. 결과의 피드는 기존 잠금 규칙(`submitted=false` 면 423)을 그대로 따른다.
+
+**찾는 글:** 서버·AI 가 만든 값만 — 미션 문장, 틀 한국어 이름, `params` 의 `subject`·`word`·`condition`·`color`·`optionA`·`optionB`·`a`·`b`·`sentence`. **제출물·댓글·캡션·닉네임은 찾지 않는다.** 문장의 `[대상]` 자리는 검색에서 빼고, 결과에서는 닉네임 대신 **"친구"** 로 바꿔 보여 준다(조사도 맞춤).
+
+**맞추는 방법:** Lucene Nori 형태소 낱말(명사·어근·영어·숫자, 한 글자 명사 포함). 미션 글의 복합명사는 쪼갠 조각도 함께 보고, 질의는 쪼개지 않는다. 두 글자 이상 낱말은 글 안에 그대로 들어 있어도 맞는다("케이크" ↔ "생일케이크"). 정렬은 맞은 낱말 가중치 합 내림차순 → 미션 날짜 최신 → id. 후보는 최신 1000개까지. 질의 원문은 로그에 남기지 않는다.
+
+```json
+[ { "missionId": 101, "groupId": 3, "groupName": "우리 가족", "content": "친구에게 우산 편지",
+    "template": "TEXT_FILL_BLANK", "missionDate": "2026-11-10",
+    "matchedTerms": [ { "term": "우산", "viaExpansion": true } ], "expanded": true, "submitted": true } ]
+```
+- 점수는 내려주지 않는다. `matchedTerms` 는 실제로 겹친 낱말(원 검색어 낱말 먼저, 그다음 AI 확장어). `viaExpansion=true` 면 AI 가 넓혀 준 낱말 — 앱이 "'우산' 때문에 찾았어요"를 만든다. `expanded` 는 그런 낱말이 하나라도 있는지.
+- 결과가 없으면 빈 배열(200).
+
+**AI 검색어 확장 (TODO_2/B2, 2026-11-16 구현됨):** `hawe.search.ai.enabled=true`(`HAWE_SEARCH_AI_ENABLED`)이고 AI 키가 있으면, **검색어 문자열만** AI 에 보내 뜻이 가까운 낱말 5~10개를 받아("비" → 우산, 장마) 가중치 **0.5** 로 더한다(원 검색어 낱말은 1.0이라 원 검색어로 맞은 미션이 위). AI 연결(주소·키·모델)은 미션 AI(`hawe.mission.ai.*`)와 같다.
+- 보내지 않는 것: 미션 문장·제출물·그룹·사용자 정보. 검색어는 `검색어: "<JSON 문자열>"` 한 줄로 보내고 시스템 프롬프트(`prompts/search-expand-prompt.md`)에서 지시로 읽지 말라고 한다.
+- 서버 검증: 항목마다 2~20자, 글자·숫자·띄어쓰기만(줄바꿈·괄호·따옴표·이모지 불가), 검색어와 같은 말·흔한 말·금칙어(`hawe.mission.ai.blocked-words`) 제외, 최대 10개. 틀린 항목만 버린다. 확장어를 형태소로 자른 한 글자 조각은 쓰지 않는다.
+- 폴백: 꺼짐·키 없음·실패·형식 오류·시간 초과(`timeout`, 기본 4초)·호출 제한(`rate-per-minute`, 사용자당 1분 10번) → 확장 없이 원 검색어로 찾는다(검색은 항상 200). 호출 제한은 AI 를 새로 부를 때만 센다.
+- 캐시: 같은 검색어 → 확장어를 24시간(`cache-ttl`), 최대 1000개(`cache-size`). 같은 검색어가 동시에 오면 AI 는 한 번만 부른다. 캐시·호출 제한은 서버 한 대 메모리 기준.
+- 로그: 검색어·확장어·AI 응답은 남기지 않고 실패 사유(DISABLED/RATE/TIMEOUT/HTTP/INVALID)와 캐시 히트만 DEBUG.
+- AI 를 기다리는 동안 DB 연결을 붙잡지 않도록 이 검색은 트랜잭션 없이 조회한다.
+- 서비스에서 직접 부를 때: `MissionSearchService.search(userId, groupId, SearchTerms, limit)`(낱말 → 가중치, 확장어 표시).
+
+---
+
 ## 6. 미션 생성 (내부 처리, HTTP API 없음)
 
 `MissionScheduler`가 서울 시각 매분 모든 그룹을 순회하고 `MissionPublisher.publishIfDue`를 호출한다. 오늘 날짜의 발행 시각이 지났고 `(group_id, mission_date, slot_no)`에 미션이 없으면 발행한다. 서버 중단 중 놓친 오늘 슬롯은 다음 실행에서 따라잡으며 지난 날짜는 소급하지 않는다. UNIQUE 제약으로 중복 발행을 막고, 그룹별 예외를 기록한 뒤 다음 그룹을 계속 처리한다.
@@ -352,9 +387,9 @@ AI 응답에 대한 서버 검증 (`GeneratedMissionValidator`, AI가 규칙을 
 
 ### 6-1. 틀 선택 규칙 (서버가 정함, AI 개입 없음)
 
-MVP 발행 풀은 `PHOTO_NOW`, `PHOTO_GALLERY`, `PHOTO_COLOR`, `DRAW_SKETCH`, `DRAW_A_TO_B`, `TEXT_ACROSTIC`, `TEXT_FILL_BLANK`의 7종이다. 매체는 PHOTO/TEXT/DRAW 3종이다. `GET /mission-templates`는 1차 틀 10종 전체를 반환한다(슬라이더 3종 삭제 전에는 13종). (2026-10-12 음성 제거 전에는 풀 8종·매체 4종·목록 16종이었다.)
+MVP 발행 풀은 `PHOTO_NOW`, `PHOTO_GALLERY`, `PHOTO_COLOR`, `DRAW_A_TO_B`, `TEXT_ACROSTIC`, `TEXT_FILL_BLANK`의 6종이다(2026-10-19 시간 제한이 있는 `DRAW_SKETCH`를 팀 결정으로 뺌. 그림 매체는 틀이 하나라 하루 미션이 4개 이상이면 같은 날 `DRAW_A_TO_B`가 다시 나올 수 있다). 매체는 PHOTO/TEXT/DRAW 3종이다. `GET /mission-templates`는 1차 틀 10종 전체를 반환한다(슬라이더 3종 삭제 전에는 13종). (2026-10-12 음성 제거 전에는 풀 8종·매체 4종·목록 16종이었다.)
 
-**발행 풀 설정 (B5, 2026-10-13):** 발행 풀은 `hawe.mission.enabled-templates`(쉼표로 구분한 틀 이름)로 정한다. 기본값은 위 MVP 7종이고, 비어 있으면 서버가 시작하지 않는다.
+**발행 풀 설정 (B5, 2026-10-13):** 발행 풀은 `hawe.mission.enabled-templates`(쉼표로 구분한 틀 이름)로 정한다. 기본값은 위 MVP 6종이고, 비어 있으면 서버가 시작하지 않는다.
 - 새 틀 3종(`TEXT_ONE_WORD`, `TEXT_REVIEW`, `TEXT_BALANCE`)은 서버가 제출·결과를 받을 수 있다. 하지만 **앱(A4)이 그 화면을 배포한 뒤에** 이 설정에 추가한다. 그 전에 켜면 구 앱이 미션을 열 수 없다.
 - 매체는 풀에 틀이 있는 것만 돈다. 순서는 `PHOTO, TEXT, DRAW` 고정 목록에서 거른 뒤 섞는다.
 - 풀은 설정에 쓴 순서·중복과 상관없이 틀 정의 순서로 쓴다. 그래서 기본 설정에서는 B5 이전과 **같은 틀**이 골라진다(회귀 테스트로 고정).
@@ -387,6 +422,37 @@ N >= 2 : p = (k-1) % 매체 수, r = (k-1) / 매체 수        // 슬롯 k, r = 
 - 어제 미션이 없는 그룹(첫날, 발행이 없었던 날)은 제외 없이 고른다.
 - 대상을 지정하는 틀의 안전 검토는 §8에서 따로 다룬다.
 - AI에게 줄 대상 표기: 대상이 있는 틀에서 AI는 이름 대신 `[대상]`을 문장에 쓰고, 서버가 응답할 때 현재 닉네임으로 바꿔 넣는다 (초안, 닉네임이 바뀌어도 최신 이름이 보이도록).
+
+**밴딧 정책 (TODO_2/D4, 2026-11-24 구현됨, 기본 꺼짐):** `hawe.bandit.template-policy=bandit`(`HAWE_BANDIT_POLICY`)이면 위 규칙으로 정한 후보 안의 "무작위" 자리만 계층 Thompson Sampling 으로 바꾼다. 기본 `random` 이면 결과가 위와 비트 단위로 같다(회귀 테스트로 고정).
+- 후보: 하루 1개면 **어제 쓰지 않은 매체들의 틀 전체**(남는 매체가 없으면 풀 전체), 하루 여러 개면 슬롯이 정한 매체의 **시작 틀**만(같은 날 같은 매체가 다시 오면 위처럼 다음 틀). 밴딧은 **규칙 2·3 으로 정한 후보 안에서만** 고르고, 규칙 1·5 와 후보 부족 예외도 그대로다.
+- 선택 자유도 한계: 하루 1개면 후보가 최대 5개(기본 풀 6종에서 어제 매체 제외)지만, 하루 2개 이상이면 슬롯마다 매체가 정해져 사진 3·글 2·그림 1 중 그 매체의 시작 틀만 고른다. 그림 슬롯은 고를 것이 없다.
+- 입력: 그 그룹의 실측 통계 + 모든 그룹을 합친 전역 실측 통계. **관계 유형은 입력으로 쓰지 않는다**(규칙 4 그대로 — 관계별 선호·가중치 없음). AI 로 만든 합성 출발값도 쓰지 않는다(`AI_FEATURES.md` §4.4).
+- 점수: 그룹 Beta(κ·전역평균 + 그룹 α, κ·(1−전역평균) + 그룹 β) 표본(κ=2, 통계는 `template_bandit_stats`, D2·D3) × 최근 3일에 나온 틀 0.85, 최근 7일 점유율 40% 초과 틀은 미룸(모두 넘으면 무시), 확률 5%는 후보 중 무작위(어떤 후보도 5%/후보 수 이상). 근거는 `ml/bandit-sim/REPORT.md`.
+- 결정적: 시드는 `seed(groupId, 날짜, ·)`만 쓰고 통계는 새벽에 한 번 바뀌므로 같은 날 슬롯끼리 같은 통계를 본다. 오늘 날짜의 미션은 이력에서 뺀다.
+- 기록: `missions.template_policy`(`RANDOM`/`BANDIT`/`FORCED` — 개발자 도구 등 틀을 직접 지정한 발행)와 `selection_prob`(무작위면 1/후보 수, 밴딧이면 같은 통계로 표본을 200번 다시 뽑은 근사). 정책 효과 비교(D5)의 역확률 가중용이다.
+- 정책 비교 리포트(TODO_2/D5, 2026-11-30 구현됨): `GET /internal/experiments/template-policy` (관리자 토큰, B9 리포트와 같은 규칙). 정책은 아직 전역 스위치라 사후 비교만 한다 — 지표·IPS·한계는 `EXPERIMENT_TEMPLATE_POLICY.md`.
+- 통계를 못 읽으면 경고만 남기고 무작위로 고른다(발행을 막지 않는다).
+
+**밴딧 설정** (`application.properties` 의 `hawe.bandit.*`, `BanditProperties`. 바꾸면 서버를 다시 시작해야 한다):
+
+| 키 | 기본 | 뜻 |
+|---|---|---|
+| `enabled` (`HAWE_BANDIT_ENABLED`) | `false` | 새벽 통계 반영 잡(D3) 켜기 |
+| `template-policy` (`HAWE_BANDIT_POLICY`) | `random` | 틀 선택 정책 `random` \| `bandit`. 다른 값이면 서버가 시작하지 않는다 |
+| `apply-cron` | `0 0 3 * * *` | 잡 시각(서울) |
+| `batch-size` / `max-batches-per-run` | 500 / 20 | 한 번에 반영하는 닫힌 미션 수(최대 10,000개, 남으면 다음 날) |
+| `reward-base` / `reward-effort` / `reward-engage` | 0.6 / 0.2 / 0.2 | 멤버 보상 가중치 |
+| `kappa` | 2 | 전역 평균으로 그룹 분포를 당기는 강도 |
+| `epsilon` | 0.05 | 후보 중 무작위로 고르는 확률 |
+| `repeat-penalty` / `repeat-days` | 0.85 / 3 | 최근에 나온 틀의 점수 배율 |
+| `share-cap` / `share-window-days` | 0.4 / 7 | 최근 점유율 상한 |
+| `half-life-days` | 30 | 통계 감쇠 반감기 |
+
+**밴딧 운영 메모:**
+- **켜는 순서**: ① `HAWE_BANDIT_ENABLED=true` 로 통계부터 쌓는다. 처음 도는 밤에는 그때까지 닫힌 미션을 모두 반영한다(밤마다 최대 10,000개). ② 통계가 어느 정도 쌓이면(제안: 1~2주 뒤) `HAWE_BANDIT_POLICY=bandit` 으로 선택을 켠다. 통계 없이 켜도 동작은 하지만(그때는 거의 무작위), 켠 직후 짧은 기간 숫자로 효과를 판단하지 않는다.
+- **끄기**: `HAWE_BANDIT_POLICY=random` 이면 다음 발행부터 예전과 똑같이 고른다(이미 나간 미션은 그대로). `HAWE_BANDIT_ENABLED=false` 는 통계 갱신만 멈춘다 — 정책이 `bandit` 인 채로 두면 멈춘 통계(감쇠도 안 됨)로 계속 고르므로 보통 둘을 같이 끈다.
+- **통계 초기화**: (a) 새로 닫히는 미션부터 다시 배우기: `DELETE FROM template_bandit_stats;` (반영 기록이 남아 예전 미션은 다시 세지 않는다). (b) 지금까지의 미션으로 처음부터 다시 배우기: `DELETE FROM template_bandit_applied; DELETE FROM template_bandit_stats;` — 다음 실행이 모든 닫힌 미션을 **오늘 날짜 무게로** 다시 반영하므로 오래된 기록이 감쇠 없이 들어간다는 점에 주의. 합성 출발값을 쓰지 않으므로 전역 prior 재시드는 필요 없다.
+- **모니터링**: 매일 03:00 로그 `Bandit stats applied: decayed=… applied=… skipped=… failed=…` — `failed` 가 이어서 0 이 아니면 `Bandit apply failed for mission …` 경고를 본다. 잡 전체 실패는 `Bandit apply job failed`(error). 발행 때 `Bandit template choice unavailable for a group (…); using random` 이 보이면 그 그룹은 그날 무작위로 나갔다(정책 `RANDOM` 으로 기록). 효과·쏠림은 D5 리포트의 틀 점유율·가중치를 자른 비율·참여율로 본다. 통계를 직접 볼 때: `SELECT template, alpha_real / (alpha_real + beta_real) AS mean, n_missions FROM template_bandit_stats WHERE scope = 'GLOBAL';`
 
 ---
 

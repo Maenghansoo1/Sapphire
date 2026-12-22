@@ -12,6 +12,7 @@ enum NotificationFormat {
         case .comment: return "\(name) 내 작품에 댓글을 남겼어요"
         case .mention: return "\(name) 댓글에서 나를 불렀어요"
         case .reaction: return "\(name) 내 작품에 반응을 남겼어요"
+        case .badge: return "새 업적을 달성했어요"
         }
     }
 
@@ -22,6 +23,7 @@ enum NotificationFormat {
         case .poke: .bell
         case .comment, .mention: .comment
         case .reaction: .heartFill
+        case .badge: .badgeTemp
         }
     }
 
@@ -42,6 +44,8 @@ enum NotificationFormat {
     enum Target: Equatable {
         case mission(groupID: Int)
         case results(groupID: Int, missionID: Int)
+        /// 업적 알림 — 업적 화면(그 업적 상세)으로 가요.
+        case achievement(code: String?)
         /// 나간 그룹 등 열 수 없는 알림
         case missing
     }
@@ -49,12 +53,13 @@ enum NotificationFormat {
     /// 누르면 갈 곳 (CONTRACT §8-3): 미션 도착·콕은 그 그룹 05 화면,
     /// 댓글·멘션·반응은 내가 그 미션을 냈으면 결과 화면, 아니면 05 화면.
     static func target(_ notification: AppNotification, groupExists: Bool, canOpenResults: Bool) -> Target {
-        guard groupExists else { return .missing }
+        if notification.type == .badge { return .achievement(code: notification.badgeCode) }
+        guard groupExists, let groupID = notification.groupID else { return .missing }
         let aboutMyWork: Set<NotificationType> = [.comment, .mention, .reaction]
         if aboutMyWork.contains(notification.type), let missionID = notification.missionID, canOpenResults {
-            return .results(groupID: notification.groupID, missionID: missionID)
+            return .results(groupID: groupID, missionID: missionID)
         }
-        return .mission(groupID: notification.groupID)
+        return .mission(groupID: groupID)
     }
 
     /// "방금" · "5분 전" · "3시간 전" · "2일 전" · "1주 전" · "3개월 전" (Android `koreanRelativeText`)

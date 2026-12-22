@@ -5,8 +5,8 @@
 ## 0. 공통 규칙
 
 - **Base path**: `/api`
-- **인증**: `Authorization: Bearer <accessToken>` 헤더. 회원가입/로그인/토큰 재발급/캐릭터 목록 조회를 제외한 모든 엔드포인트에 필수
-- **응답 형식**: 리소스를 별도 래퍼로 감싸지 않고 그대로 반환. 목록 응ㅍ답은 페이지네이션 봉투 사용:
+- **인증**: `Authorization: Bearer <accessToken>` 헤더. `/api/auth/**`(이메일 확인·가입·로그인·토큰 재발급), `GET /api/characters`, 업로드 파일 `GET /files/**`, 개발자 도구 `/api/dev/**`(§11), 내부 리포트 `GET /internal/**`(별도 토큰)를 제외한 모든 엔드포인트에 필수
+- **응답 형식**: 리소스를 별도 래퍼로 감싸지 않고 그대로 반환. 목록 응답은 페이지네이션 봉투 사용:
   ```json
   { "content": [ ... ], "page": 0, "size": 20, "totalPages": 5, "totalElements": 93 }
   ```
@@ -19,6 +19,47 @@
 - **시각 표현**: 오프셋을 붙인 ISO-8601 (예: `2026-09-28T09:00:00+09:00`). 서버 시간대는 Asia/Seoul 고정. 날짜는 `yyyy-MM-dd`, 슬롯 시각은 `HH:mm`
 - **페이지네이션**: 모든 목록 API는 `page`(0-base) / `size` 쿼리 파라미터의 offset/limit 방식
 - **로그아웃 API 없음**: 인증 토큰이 stateless이므로, 클라이언트가 저장된 토큰을 삭제하는 것으로 로그아웃 처리
+
+## 디지털 배지 API (TODO_3/D3, 구현 기준)
+
+이 절의 경로는 `/api`를 포함한 전체 경로다. 일반 API는 Bearer 액세스 토큰이 필요하며 잘못된 토큰은 401이다. 사용자 주소·개인키·tx_hash는 배지 API 응답에 없다. 공개 탐색기에서는 토큰 소유 주소가 보일 수 있다.
+
+| Method / 경로 | 권한·요청 | 성공·응답·오류 |
+|---|---|---|
+| GET `/api/me/badges` | 본인 JWT | 200 배열: code,name,description,tier,imageKey,earnedAt,status,tokenId,explorerUrl,featured. 미획득 제외 |
+| GET `/api/badges/catalog` | 본인 JWT | 200 배열: code,name,description,tier,imageKey,target,progress,earned,earnedAt. 진행도는 0~target, 미획득 earnedAt=null |
+| PUT `/api/me/badges/featured` | 본인 JWT; JSON `{"code":"FIRST_SUBMISSION"}` 또는 `{"code":null}` | 204. null이면 자동 선정(최고 등급, 동점 최근); 미획득/알 수 없는 코드 BADGE_NOT_EARNED 404, 잘못된 JSON 400 |
+| GET `/api/groups/{groupId}/members` | 그룹 멤버 JWT | 기존 페이지 응답 각 멤버에 featuredBadge: {code,name,tier,imageKey} 또는 null. 전체 배지·진행도·체인 상태 비노출; 기존 NOT_GROUP_MEMBER 403 적용 |
+| GET `/badges/meta/{CODE}.json` | 공개, 인증 없음 | 200 JSON name,description,image,attributes([{trait_type:"tier",value:등급}]); 모르는 종류/잘못된 확장자 NOT_FOUND 404 |
+| GET `/badges/img/{imageKey}.svg` | 공개, 인증 없음 | 200 image/svg+xml; 알려진 이미지 키만, 나머지 NOT_FOUND 404 |
+| POST `/internal/badges/backfill` | X-Admin-Token; 쿼리 batch/from/dryRun | 200 processedUsers,failedUsers,awarded(코드별 수),lastUserId,done,dryRun. batch 기본 200(1~500), from 기본 0(≥0), dryRun 기본 true(true/false만). 잘못된 파라미터 400, BACKFILL_RUNNING 409 |
+| GET `/internal/badges/chain-status` | X-Admin-Token | 200 아래 상태 필드. 네트워크 호출 없음 |
+
+내부 두 API는 서버 토큰 미설정·헤더 없음·불일치면 모두 NOT_FOUND 404(상수 시간 비교). 일반 사용자 JWT만으로는 접근할 수 없다. 공개 JSON/SVG는 public max-age=3600 캐시다. 단일 배지 retry API와 단일 배지 소각 관리 API는 구현하지 않았다.
+
+| 내부 user_badges.status | API status | tokenId / explorerUrl |
+|---|---|---|
+| ISSUED_OFFCHAIN / EARNED / MINTING | RECORDING | null / null |
+| CONFIRMED | ON_CHAIN | tokenId; 조건 충족 시 링크 |
+| FAILED | FAILED | null / null |
+
+explorerUrl은 CONFIRMED + tokenId + HTTP(S) explorer-base-url일 때 `{base}/token/{contract}?a={tokenId}`. base 끝 `/` 제거, contract는 배지 행의 contract_address, NULL인 과거 행만 현재 contract-address로 폴백한다. 둘 다 없으면 null이다. 메타데이터의 image는 metadata-base-url + `/badges/img/{imageKey}.svg`이다.
+
+아래는 D2 실제 응답의 필드 형태를 유지하되 시각·토큰 번호·공개 컨트랙트는 예시값으로 치환한 것이다(더미 주소이며 배포 정보 아님).
+
+```json
+[{"code":"FIRST_SUBMISSION","name":"첫 제출","description":"첫 번째 미션을 제출했어요.","tier":"COMMON","imageKey":"first_submission","earnedAt":"2026-01-01T12:00:00+09:00","status":"ON_CHAIN","tokenId":"7","explorerUrl":"https://explorer.example/token/0x1111111111111111111111111111111111111111?a=7","featured":true}]
+```
+
+chain-status 필드 전체(수치는 예시, contractAddress는 공개 컨트랙트 더미):
+
+```json
+{"enabled":true,"usable":true,"chainId":84532,"contractAddress":"0x1111111111111111111111111111111111111111","minterBalanceWei":"2000000000000000","balanceCheckedAt":"2026-01-01T12:00:00","paused":false,"rateLimitedUntil":null,"chainMismatch":false,"reissueMode":false,"jobs":{"PENDING":1,"SENT":0,"DONE":1,"DEAD":0},"oldestPendingAgeSeconds":30,"oldestSentAgeSeconds":0,"lastErrorCodes":[{"code":"RPC_UNAVAILABLE","count":1}],"burnJobs":{"PENDING":0,"DONE":1,"DEAD":0}}
+```
+
+minterBalanceWei는 큰 정수 문자열, 아직 조회하지 않았으면 null. balanceCheckedAt/rateLimitedUntil은 서버 로컬 시각 캐시이며 null 가능. 빈 큐의 oldest*AgeSeconds는 0. lastErrorCodes는 PENDING/SENT/DEAD의 상위 5개 사유 코드·건수다. 발급 키 주소·사용자 ID/주소·tx_hash는 포함하지 않는다.
+
+설계상의 `BADGE_EARNED`는 이벤트 의미를 설명한 이름이다. 실제 서버 이벤트는 BadgeAwardedEvent, 저장/응답 알림 type은 **`badge`**, payload는 코드이며 응답 badgeCode로 노출한다. 알림 목록·미읽음 수의 includeBadge 기본 false, 지원 앱이 true로 요청한다. 푸시는 미구현이다.
 
 ## 0-1. 이번 설계에서 확정한 것들
 
@@ -44,6 +85,7 @@
 | POST | `/auth/login` | ✗ | 로그인 |
 | POST | `/auth/refresh` | ✗ | accessToken 재발급 |
 | GET | `/me` | ✓ | 내 계정 정보 |
+| PATCH | `/me/password` | ✓ | 비밀번호 변경 (다른 기기 로그아웃, 새 토큰 반환) |
 
 ### POST /auth/email-check
 ```json
@@ -390,13 +432,77 @@ Response 204.
 
 ---
 
-## 9. Group insights — `/api/groups/{groupId}/insights`
+## 9. 그룹 인사이트 — `/api/groups/{groupId}/insights`
 
-`GET /groups/{groupId}/insights?month=YYYY-MM` is member only. Month defaults to this month in Asia/Seoul and may be up to 12 months old. It returns 202 `{groupId, month, status:"GENERATING", retryAfterSeconds:3}` during generation and 200 READY with `stale`, `empty`, `generatedAt`, `activityIndex`, `fastest`, `topWords`, `mostReacted`, and `highlights`. A current month expired cache is returned as `stale:true` while refreshing. Invalid month is 400, nonmember 403, unknown group 404. See [GROUP_INSIGHTS.md](GROUP_INSIGHTS.md) for the metric and privacy contract.
+`GET /groups/{groupId}/insights?month=YYYY-MM` 는 멤버만 부를 수 있다. `month` 를 빼면 서울 시각 기준 이번 달이고, 12개월 전까지 볼 수 있다.
 
-## 10. 참고
+- 생성 중이면 202 `{ groupId, month, status: "GENERATING", retryAfterSeconds: 3 }` — 앱은 잠시 뒤 다시 부른다.
+- 준비되면 200 `READY` 와 `stale`, `empty`, `generatedAt`, `activityIndex`, `fastest`, `topWords`, `mostReacted`, `highlights` 를 돌려준다.
+- 이번 달 캐시가 만료됐으면 `stale: true` 로 옛 결과를 주면서 뒤에서 다시 만든다.
+- 오류: 잘못된 `month` 400, 멤버가 아니면 403, 없는 그룹 404.
 
-- DB 스키마: `docs/BACKEND/BACKEND_DB.md`
-- 서비스 컴포넌트 책임: `docs/BACKEND/BACKEND_DB.md`
+지표 계산과 개인정보 약속은 [GROUP_INSIGHTS.md](GROUP_INSIGHTS.md) 를 본다.
+
+## 10. 지난 미션 검색 — `/api/search/missions`
+
+| Method | Path | 인증 | 설명 |
+|---|---|---|---|
+| GET | `/search/missions?q=비오는날&groupId=&limit=20` | ✓ | 내 그룹의 지난 미션을 키워드·연관어로 검색 (TODO_2 B1·B2) |
+
+- `q`: 특수문자를 띄어쓰기로 바꾸고 공백을 줄이고 소문자로 바꾼 뒤 **2~50자**여야 한다. 벗어나면 400 `VALIDATION_ERROR`.
+- `groupId`(선택): 주면 그 그룹만 찾는다. 없는 그룹 404, 멤버가 아니면 403. 없으면 내가 속한 모든 그룹.
+- `limit`(선택): 1~50, 기본 20. 벗어나면 400 `VALIDATION_ERROR`. 페이지 봉투 없이 배열을 돌려준다.
+- **검색 대상**: 내가 멤버인 그룹의 미션 중 **내가 제출했거나 이미 닫힌 미션**의 문장(`content`)과 서버가 만든 빈칸 값(`params`)만. 사용자 제출물·댓글은 찾지 않는다. 그룹을 나가면 그 그룹 미션은 나오지 않는다.
+- **찾는 방법**: Lucene Nori 형태소 분석 낱말 매칭. 원 검색어 낱말 가중치 1.0, AI 확장어 0.5. 점수 내림차순 → 최신 미션 → id 큰 순. 점수는 응답에 넣지 않는다.
+- **AI 검색어 확장**(`hawe.search.ai.enabled`, 기본 꺼짐): LLM 에 **검색어 문자열만** 보내 연관어를 받는다. 결과는 24시간 캐시, 사용자당 분당 10회, 4초 시간 제한. 꺼져 있거나 실패하면 확장 없이 원 검색어로만 찾는다.
+- 결과에서 제출물(피드)을 열 때는 기존 잠금 규칙을 그대로 따른다(`submitted=false` 인 미션의 피드는 423).
+
+```json
+// 200
+[
+  {
+    "missionId": 41, "groupId": 3, "groupName": "컴공 동기",
+    "content": "오늘 본 우산 사진 찍어줘", "template": "PHOTO_NOW", "missionDate": "2026-11-02",
+    "matchedTerms": [ { "term": "우산", "viaExpansion": true } ],
+    "expanded": true, "submitted": true
+  }
+]
+```
+
+- `matchedTerms` 는 실제로 겹친 낱말이다(원 검색어 낱말 먼저). `viaExpansion=true` 면 AI 가 넓혀 준 낱말이라 앱이 "'우산' 때문에 찾았어요"를 만들 수 있다. `expanded` 는 확장어로 맞은 낱말이 하나라도 있는지다.
+- `content` 의 `[대상]` 자리는 닉네임 대신 "친구"로 바꿔 보여 준다.
+- 앱 검색 화면은 아직 없다(TODO_2 B3·B6). 설계 근거: `docs/FEATURE/AI_FEATURES.md` §2.
+
+---
+
+## 11. 개발자 도구 — `/api/dev` (개발·시연용)
+
+테스트와 시연을 위해 서버 시계와 데이터를 조작하는 API 다. 두 앱의 개발자 모드(앱 정보의 버전을 10번 누르기)가 쓴다.
+
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/dev/status` | 서버 시계 상태 |
+| PUT · DELETE | `/dev/clock` | 서버 시계 바꾸기 · 되돌리기 |
+| POST | `/dev/missions/publish` | 그룹의 미션을 바로 발행(틀 지정 가능) |
+| POST | `/dev/missions/{missionId}/reroll` | 미션 문장 다시 만들기 |
+| POST | `/dev/missions/{missionId}/deadline-now`, `/dev/groups/{groupId}/deadline-now` | 마감 시각을 지금으로 |
+| GET · POST | `/dev/missions/{missionId}/submissions`, `/submit`, `/submit-missing` | 다른 사용자 이름으로 제출 보기·만들기 |
+| POST | `/dev/groups/{groupId}/poke`, `/dev/submissions/{submissionId}/react`, `/comment` | 콕·반응·댓글 대신 만들기 |
+| POST | `/dev/groups/{groupId}/insights/regenerate` | 인사이트 다시 만들기 |
+| PATCH | `/dev/groups/{groupId}/settings` | 그룹 설정 바꾸기(하루 미션 수 등) |
+| GET · POST | `/dev/users`, `/dev/login-as` | 시험용 사용자 목록 · 그 사용자로 로그인 |
+| POST · DELETE | `/dev/seed`, `/dev/reset`, `/dev/groups/{groupId}` | 시험 데이터 만들기 · 초기화 · 그룹 삭제 |
+
+> **주의:** `/api/dev/**` 는 `SecurityConfig` 에서 인증 없이 열려 있고(`permitAll`), 켜고 끄는 설정도 없다. 누구나 다른 사용자로 로그인하거나 데이터를 지울 수 있으므로 **실제 사용자에게 공개하는 서버에서는 반드시 막아야 한다**(경로 차단 또는 개발 프로필에서만 등록). 코드 주석에도 "운영 배포 시 제거/차단 필요"라고 적혀 있다.
+
+그 밖의 내부 API: `GET /internal/experiments/topic`(AI vs 랜덤 주제 실험 리포트, 헤더 `X-Admin-Token`) — `EXPERIMENT_TOPIC.md`.
+
+---
+
+## 12. 참고
+
+- DB 스키마·서비스 컴포넌트 책임: `docs/BACKEND/BACKEND_DB.md`
+- 미션·제출 API: `docs/BACKEND/MISSIONS_API.md`
 - 프로젝트·기능 개요: `docs/FEATURE/PROJECT_OVERVIEW.md`
-- 패키지 구조(기능별 controller/service/dto/domain/dao): `CLAUDE.md`
+- 패키지 구조: 기능별 패키지(`auth`, `group`, `mission`, `submission` …) 안에 `controller` → `service` → `dao`(MyBatis 어노테이션 SQL) → `domain`/`dto`. 공통 코드는 `global`(`config`, `security`, `exception`, `storage` 등)
+- 수동 API 테스트: `docs/BACKEND/postman/` 컬렉션 또는 Swagger UI(`/swagger-ui.html`)

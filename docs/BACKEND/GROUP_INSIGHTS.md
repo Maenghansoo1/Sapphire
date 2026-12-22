@@ -1,21 +1,32 @@
-# Group insights (B11)
+# 그룹 월간 인사이트 (B11)
 
-`GET /api/groups/{groupId}/insights?month=YYYY-MM` returns a monthly summary to a group member. `month` defaults to the current month in Asia/Seoul; the current month and previous 12 months are allowed. Unknown groups return 404, nonmembers 403, and invalid or out of range months 400.
+`GET /api/groups/{groupId}/insights?month=YYYY-MM` 는 그룹 멤버에게 한 달 요약을 돌려준다. `month` 를 빼면 서울 시각 기준 이번 달이며, 이번 달과 이전 12개월까지 볼 수 있다. 없는 그룹은 404, 멤버가 아니면 403, 형식이 틀리거나 범위를 벗어난 달은 400 이다.
 
-## Generation and cache
+앱 화면: Android `GroupInsightScreen`, iOS `GroupInsightView` (그룹 정보 → "우리 그룹 이야기").
 
-The request claims a `group_insights` row and submits work to `insightExecutor`. A missing or failed cache returns 202 `{groupId, month, status:"GENERATING", retryAfterSeconds:3}`. Another request can read a completed result as 200 with `status:"READY"`. Results expire after 30 minutes by default until 00:00 Asia/Seoul on the third day of the following month (two full days after month end). A result becomes permanent only after that time and when no mission from that month remains open; a delayed next publication keeps the TTL. Early cache expiry is capped at the finalization time. The first request after expiry returns its prior payload with `stale:true` while a replacement is generated. A failed refresh with a retained payload also returns stale 200 while retrying. An abandoned `GENERATING` row can be reclaimed after five minutes. The scheduler starts the previous month at 00:10 Asia/Seoul on the first of each month for groups with missions. At that point the last mission may still be open, so this early result can omit it; a request after TTL expiry recomputes it. `hawe.insight.enabled=false` disables the scheduled job.
+## 생성과 캐시
 
-## Metrics
+- 요청이 `group_insights` 행을 차지하고 `insightExecutor` 에 생성 작업을 넘긴다. 캐시가 없거나 실패 상태면 202 `{groupId, month, status:"GENERATING", retryAfterSeconds:3}` 을 돌려준다. 생성이 끝난 뒤 요청은 200 `status:"READY"` 를 받는다.
+- 결과는 기본 30분 뒤 만료된다. 이 규칙은 다음 달 3일 00:00(서울, 월말 뒤 꼬박 이틀)까지 적용된다. 그 시각이 지났고 그 달의 미션이 하나도 열려 있지 않을 때만 결과가 영구가 된다. 다음 미션 발행이 늦어지면 만료 시간을 계속 쓴다. 미리 만료되는 시각도 확정 시각을 넘지 않는다.
+- 만료 뒤 첫 요청은 새 결과를 만드는 동안 이전 결과를 `stale:true` 로 준다. 다시 만들기가 실패했는데 이전 결과가 있으면 다시 시도하는 동안 역시 stale 200 을 준다.
+- 5분 넘게 `GENERATING` 으로 멈춘 행은 다시 차지할 수 있다.
+- 스케줄러가 매달 1일 00:10(서울)에 미션이 있는 그룹의 지난달 결과를 미리 만든다. 그 시각엔 마지막 미션이 아직 열려 있을 수 있어 이 결과에서 빠질 수 있고, 만료 뒤 요청 때 다시 계산된다. `hawe.insight.enabled=false` 면 이 예약 작업이 꺼진다.
 
-Only closed missions on a month's `mission_date` count. A current mission can still accept submissions, so including it would make the denominator and ranking unstable. `empty:true` means no closed mission or no eligible participants. A closed mission with eligible participants but no submissions yields score 0.
+## 지표
 
-Activity index = round(100 × (0.6 × participation + 0.2 × on time + 0.2 × interaction)), clamped to 0–100. Participation is submissions divided by the sum of the mission time member counts. On time is on time submissions divided by submissions. Interaction is min(1, (reactions + comments) / (2 × submissions)). A missing denominator gives 0. `deltaFromPreviousMonth` appears only when the preceding month has a READY score in the cache.
+- 그 달의 `mission_date` 에 해당하는 **닫힌 미션만** 센다. 아직 열린 미션은 제출을 더 받을 수 있어 분모와 순위가 흔들리기 때문이다. 닫힌 미션이 없거나 대상 참여자가 없으면 `empty:true`. 닫힌 미션과 대상자는 있는데 제출이 없으면 점수 0.
+- **활동 지수** = round(100 × (0.6 × 참여율 + 0.2 × 정시율 + 0.2 × 교류도)), 0~100 으로 자른다.
+  - 참여율 = 제출 수 ÷ (미션마다 그 시점 멤버 수의 합)
+  - 정시율 = 마감 전 제출 수 ÷ 제출 수
+  - 교류도 = min(1, (반응 수 + 댓글 수) ÷ (2 × 제출 수))
+  - 분모가 0 이면 그 항은 0. `deltaFromPreviousMonth` 는 지난달 READY 점수가 캐시에 있을 때만 나온다.
+- **가장 빨리 낸 사람(`fastest`)**: 미션마다 첫 제출자를 센다(시각이 같으면 제출 ID 로). 가장 많이 1등 한 사람이 이기고, 동률이면 전체 제출의 평균 응답 시간이 짧은 사람, 그다음 사용자 ID 가 작은 사람.
+- **반응 최다 글(`mostReacted`)**: 반응 수 + 2 × 댓글 수. 동률이면 먼저 낸 제출, 그다음 제출 ID 가 작은 것. `topSticker` 는 가장 많이 받은 스티커(동률이면 enum 순서).
+- **많이 쓴 단어(`topWords`)**: `TEXT_%` 틀 제출의 `answer_data.text` 만 쓴다. Lucene Nori 10.5.2(`DecompoundMode.DISCARD`)로 한국어 일반·고유 명사와 영어 단어(소문자로)만 남기고, URL·한 글자·숫자·불용어(`src/main/resources/insight/stopwords.txt`)를 뺀다. 한 제출 안에서 같은 단어는 한 번만 센다. `memberCount` 는 그 단어를 쓴 서로 다른 사람 수. 기본은 두 개 이상의 제출에 나온 단어 상위 10개. 사진 캡션은 세지 않는다.
 
-`fastest` counts who submitted first per mission, using submission ID to break timestamp ties. The winner has the most firsts; ties use the lower average response time across all their submissions, then the lower user ID. `mostReacted` uses reactions + 2 × comments; ties use earlier submission time then lower submission ID. Its `topSticker` uses the most frequent sticker, with enum order for ties.
+## 응답과 개인정보
 
-Top words use `answer_data.text` from `TEXT_%` submissions. Lucene Nori 10.5.2 uses `DecompoundMode.DISCARD`, retains Korean common and proper nouns, and also retains Latin foreign word tokens so English terms can be lowercased. URLs, one character words, numbers and stopwords are removed. A word counts at most once per submission; `memberCount` is unique authors. The default is top 10 words with at least two submissions. Captions are outside this count.
-
-## Response and privacy
-
-READY has `groupId`, `month`, `status`, `stale`, `empty`, `generatedAt`, `activityIndex`, `fastest`, `topWords`, `mostReacted`, and `highlights`; absent sections may be omitted. The cache stores numeric results and user IDs, while display names, profile image URL, and positive highlight text are assembled at read time. It never stores submission text, comments, captions, or submission media URLs. A group's aggregated words are visible to every current member, including members who did not submit. Withdrawal deletes affected group caches before source rows are removed; group deletion removes its cache before deleting the group.
+- READY 응답: `groupId`, `month`, `status`, `stale`, `empty`, `generatedAt`, `activityIndex`, `fastest`, `topWords`, `mostReacted`, `highlights`. 없는 항목은 빠질 수 있다.
+- 캐시에는 숫자 결과와 사용자 ID 만 저장한다. 표시 이름·프로필 사진 URL·긍정적인 하이라이트 문구는 읽을 때 조립한다. 제출 글·댓글·캡션·제출 파일 URL 은 캐시에 저장하지 않는다.
+- 그룹 단어 집계는 제출하지 않은 멤버를 포함해 현재 멤버 모두에게 보인다.
+- 회원 탈퇴는 원본 행을 지우기 전에 관련 그룹 캐시를 지우고, 그룹 삭제는 그룹을 지우기 전에 캐시를 지운다.

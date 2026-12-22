@@ -10,6 +10,8 @@ import com.sapphire.hawe.group.dto.JoinRequest;
 import com.sapphire.hawe.group.dto.JoinResponse;
 import com.sapphire.hawe.group.dto.InviteCodeResponse;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.InviteService;
+import com.sapphire.hawe.group.service.MembershipService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -29,9 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class GroupController {
 
     private final GroupService groupService;
+    private final InviteService inviteService;
+    private final MembershipService membershipService;
 
-    public GroupController(GroupService groupService) {
+    public GroupController(GroupService groupService, InviteService inviteService, MembershipService membershipService) {
         this.groupService = groupService;
+        this.inviteService = inviteService;
+        this.membershipService = membershipService;
     }
 
     @GetMapping
@@ -65,23 +71,23 @@ public class GroupController {
             @AuthenticationPrincipal Long userId, @PathVariable Long groupId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return groupService.listMembers(userId, groupId, page, size);
+        return membershipService.listMembers(userId, groupId, page, size);
     }
 
     @PostMapping("/join")
     public JoinResponse join(@AuthenticationPrincipal Long userId, @Valid @RequestBody JoinRequest request) {
-        return groupService.join(userId, request);
+        return membershipService.join(userId, request);
     }
 
     @PostMapping("/{groupId}/invite-code")
     public InviteCodeResponse reissueInviteCode(@AuthenticationPrincipal Long userId, @PathVariable Long groupId) {
-        return groupService.reissueInviteCode(userId, groupId);
+        return inviteService.reissueInviteCode(userId, groupId);
     }
 
     @DeleteMapping("/{groupId}/members/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void leaveGroup(@AuthenticationPrincipal Long userId, @PathVariable Long groupId,
             @RequestParam(required = false) Long successorUserId) {
-        groupService.leaveGroup(userId, groupId, successorUserId);
+        membershipService.leaveGroup(userId, groupId, successorUserId);
     }
 }

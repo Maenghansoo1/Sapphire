@@ -33,8 +33,20 @@
 		<springdoc.version>3.1.1</springdoc.version>
 		<lucene.version>10.5.2</lucene.version>
 		<aws-sdk.version>2.55.16</aws-sdk.version>
+		<web3j.version>6.1.0</web3j.version>
 	</properties>
 	<dependencies>
+		<dependency>
+			<groupId>org.web3j</groupId>
+			<artifactId>crypto</artifactId>
+			<version>${web3j.version}</version>
+			<!-- Only type-2 (EIP-1559) signing is used; blob/KZG transactions are not supported here. -->
+			<exclusions>
+				<exclusion><groupId>io.consensys.tuweni</groupId><artifactId>tuweni-bytes</artifactId></exclusion>
+				<exclusion><groupId>io.consensys.tuweni</groupId><artifactId>tuweni-units</artifactId></exclusion>
+				<exclusion><groupId>io.consensys.protocols</groupId><artifactId>jc-kzg-4844</artifactId></exclusion>
+			</exclusions>
+		</dependency>
 		<dependency>
 			<groupId>org.apache.lucene</groupId>
 			<artifactId>lucene-analysis-nori</artifactId>
@@ -159,6 +171,7 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
+					<excludedGroups>chain-it</excludedGroups>
 					<systemPropertyVariables>
 						<hawe.mission.ai.enabled>false</hawe.mission.ai.enabled>
 					</systemPropertyVariables>
@@ -166,5 +179,17 @@
 			</plugin>
 		</plugins>
 	</build>
-
+	<profiles>
+		<profile>
+			<id>chain-it</id>
+			<build><plugins><plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<groups>chain-it</groups>
+					<excludedGroups combine.self="override"/>
+				</configuration>
+			</plugin></plugins></build>
+		</profile>
+	</profiles>
 </project>

@@ -7,7 +7,6 @@ import com.sapphire.hawe.global.exception.BusinessException;
 import com.sapphire.hawe.global.exception.CommonErrorCode;
 import com.sapphire.hawe.global.storage.FileStorage;
 import com.sapphire.hawe.global.storage.FileTypeDetector;
-import com.sapphire.hawe.group.dao.GroupMapper;
 import com.sapphire.hawe.group.dao.GroupMemberMapper;
 import com.sapphire.hawe.group.domain.GroupMember;
 import com.sapphire.hawe.group.dto.GroupProfileRequest;
@@ -25,14 +24,14 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class GroupProfileService {
     private static final Logger log = LoggerFactory.getLogger(GroupProfileService.class);
-    private final GroupMapper groups;
+    private final GroupAccessGuard guard;
     private final GroupMemberMapper members;
     private final CharacterMapper characters;
     private final FileStorage storage;
 
-    public GroupProfileService(GroupMapper groups, GroupMemberMapper members,
+    public GroupProfileService(GroupAccessGuard guard, GroupMemberMapper members,
             CharacterMapper characters, FileStorage storage) {
-        this.groups = groups;
+        this.guard = guard;
         this.members = members;
         this.characters = characters;
         this.storage = storage;
@@ -40,7 +39,8 @@ public class GroupProfileService {
 
     @Transactional
     public MemberProfileResponse updateCharacter(Long userId, Long groupId, GroupProfileRequest request) {
-        GroupMember member = requireMember(groupId, userId);
+        guard.requireGroup(groupId);
+        GroupMember member = guard.requireMembership(groupId, userId);
         ProfileCharacter character = characters.findById(request.characterId());
         if (character == null) throw new BusinessException(CharacterErrorCode.CHARACTER_NOT_FOUND);
         members.setGroupProfile(groupId, userId, request.nickname(), request.characterId(), null);
@@ -50,7 +50,8 @@ public class GroupProfileService {
 
     @Transactional
     public MemberProfileResponse updateImage(Long userId, Long groupId, String nickname, MultipartFile file) {
-        GroupMember member = requireMember(groupId, userId);
+        guard.requireGroup(groupId);
+        GroupMember member = guard.requireMembership(groupId, userId);
         if (nickname == null || (nickname = nickname.trim()).length() < 2 || nickname.length() > 10)
             throw new BusinessException(CommonErrorCode.VALIDATION_ERROR, "Nickname must be 2 to 10 characters");
         if (file == null || file.isEmpty())
@@ -81,16 +82,10 @@ public class GroupProfileService {
 
     @Transactional
     public void delete(Long userId, Long groupId) {
-        GroupMember member = requireMember(groupId, userId);
+        guard.requireGroup(groupId);
+        GroupMember member = guard.requireMembership(groupId, userId);
         members.setGroupProfile(groupId, userId, null, null, null);
         deleteAfterCommit(member.getProfileImageUrlOverride());
-    }
-
-    private GroupMember requireMember(Long groupId, Long userId) {
-        if (groups.findById(groupId) == null) throw new BusinessException(GroupErrorCode.GROUP_NOT_FOUND);
-        GroupMember member = members.findByGroupIdAndUserId(groupId, userId);
-        if (member == null) throw new BusinessException(GroupErrorCode.NOT_GROUP_MEMBER);
-        return member;
     }
 
     private void deleteAfterCommit(String key) {

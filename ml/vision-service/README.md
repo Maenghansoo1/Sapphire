@@ -1,6 +1,6 @@
 # 비전 서비스 — 사진이 오늘 주제에 맞는지 점수 계산 (B10 Python 부분)
 
-계획: `docs/해야될거/2번_우준/B10-photo-topic-fit-ai.md` (Key Points 1~6). Spring 연동(Key Points 7~15)은 찬희.
+계획: `docs/TODO/TODO_1/2번_우준/B10(완료)-photo-topic-fit-ai.md` (Key Points 1~6). Spring 연동(Key Points 7~15)은 찬희.
 사진과 주제를 받아 **점수(`fit`, 0~1)만** 돌려준다. 배지·문구 판정과 저장은 백엔드가 한다.
 
 ## 실행 (Windows, Python 3.12)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 알림 목록 — 콕·댓글·멘션·반응·미션 도착. 누르면 읽음으로 바꾸고 그 화면으로 가요.
+/// 알림 목록 — 콕·댓글·멘션·반응·미션 도착·업적. 누르면 읽음으로 바꾸고 그 화면으로 가요.
 struct NotificationsView: View {
     @Binding var path: [MainRoute]
     @Environment(DataStore.self) private var store
@@ -122,12 +122,18 @@ struct NotificationsView: View {
             setItems(items.map { $0.id == notification.id ? readCopy($0) : $0 })
             Task { try? await services.notifications.markRead(id: notification.id) }
         }
-        let canOpenResults = notification.missionID.map { missionID in
-            store.todayMission(notification.groupID, missionID: missionID)?.didSubmit
-                ?? store.calendarRecord(groupID: notification.groupID, missionID: missionID)?.didSubmit
-                ?? false
+        let groupID = notification.groupID
+        let canOpenResults = groupID.flatMap { groupID in
+            notification.missionID.map { missionID in
+                store.todayMission(groupID, missionID: missionID)?.didSubmit
+                    ?? store.calendarRecord(groupID: groupID, missionID: missionID)?.didSubmit
+                    ?? false
+            }
         } ?? false
-        switch NotificationFormat.target(notification, groupExists: store.group(notification.groupID) != nil, canOpenResults: canOpenResults) {
+        let groupExists = groupID.map { store.group($0) != nil } ?? false
+        switch NotificationFormat.target(notification, groupExists: groupExists, canOpenResults: canOpenResults) {
+        case .achievement(let code):
+            path.append(.achievements(focusCode: code))
         case .missing:
             toast = "더 이상 볼 수 없는 그룹이에요"
         case .mission(let groupID):
@@ -174,7 +180,7 @@ private struct NotificationRow: View {
                         .foregroundStyle(notification.isRead ? Color.textBody : Color.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text("\(notification.groupName) · \(NotificationFormat.relativeText(notification.createdAt, now: now))")
+                    Text(subtitle)
                         .font(.caption12)
                         .foregroundStyle(.textSecondary)
                         .lineLimit(1)
@@ -191,7 +197,14 @@ private struct NotificationRow: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(.line).frame(height: 1)
         }
-        .accessibilityLabel("\(notification.isRead ? "" : "읽지 않음, ")\(NotificationFormat.text(notification)), \(notification.groupName)")
+        .accessibilityLabel(["\(notification.isRead ? "" : "읽지 않음, ")\(NotificationFormat.text(notification))",
+                             notification.groupName.isEmpty ? nil : notification.groupName].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// "그룹 이름 · 5분 전". 업적 알림처럼 그룹이 없으면 시간만 보여요.
+    private var subtitle: String {
+        let time = NotificationFormat.relativeText(notification.createdAt, now: now)
+        return notification.groupName.isEmpty ? time : "\(notification.groupName) · \(time)"
     }
 
     @ViewBuilder
@@ -210,7 +223,7 @@ private struct NotificationRow: View {
                 }
                 .frame(width: 42, height: 42, alignment: .topLeading)
         } else {
-            HIconView(icon: .bell, size: 20, color: .accentPressed)
+            HIconView(icon: notification.type == .badge ? .badgeTemp : .bell, size: 20, color: .accentPressed)
                 .frame(width: 40, height: 40)
                 .background(.accentSubtle, in: Circle())
                 .frame(width: 42, height: 42, alignment: .topLeading)

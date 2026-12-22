@@ -3,6 +3,7 @@ package com.sapphire.hawe.notification.service;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.poke.dto.PokeRequest;
 import com.sapphire.hawe.poke.service.PokeService;
 import java.util.List;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 class NotificationFlowTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired PokeService pokes;
 
     @Test void missionAndPokeCreateNotificationsOnlyAfterCommit() {
@@ -37,8 +39,8 @@ class NotificationFlowTests {
                     + "AND from_user_id=? AND type='poke' AND mission_id=?", group, target, owner, mission));
         } finally {
             if (group != null) {
-                groups.leaveGroup(target, group, null);
-                groups.leaveGroup(owner, group, null);
+                memberships.leaveGroup(target, group, null);
+                memberships.leaveGroup(owner, group, null);
             }
             jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, target);
         }

@@ -5,6 +5,7 @@ import com.sapphire.hawe.global.security.JwtTokenProvider;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,7 @@ class MultiMissionDayControllerTests {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired JwtTokenProvider tokens;
 
     @Test void threeSlotsOpenTogetherAndWorkPerMission() throws Exception {
@@ -110,7 +112,7 @@ class MultiMissionDayControllerTests {
         } finally {
             if (groupId != null) {
                 jdbc.update("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", groupId, member);
-                groups.leaveGroup(owner, groupId, null);
+                memberships.leaveGroup(owner, groupId, null);
             }
             jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
         }

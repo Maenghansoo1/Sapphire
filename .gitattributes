@@ -1,2 +1,5 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+# 배지 ABI 는 바이트 단위로 해시·비교한다(TODO_3 B2/C1). 체크아웃 시 CRLF 변환 금지
+chain/abi/*.json text eol=lf
+src/main/resources/chain/*.json text eol=lf

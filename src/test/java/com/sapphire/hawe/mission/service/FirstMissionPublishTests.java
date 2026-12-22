@@ -3,6 +3,7 @@ package com.sapphire.hawe.mission.service;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FirstMissionPublishTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired MissionService missions;
 
     @Test
@@ -41,7 +43,7 @@ class FirstMissionPublishTests {
             assertEquals(current.missions().getFirst().missionId(), summary.todayMission().missionId());
             assertFalse(summary.submittedToday());
         } finally {
-            if (groupId != null) groups.leaveGroup(userId, groupId, null);
+            if (groupId != null) memberships.leaveGroup(userId, groupId, null);
             jdbc.update("DELETE FROM users WHERE id = ?", userId);
         }
     }

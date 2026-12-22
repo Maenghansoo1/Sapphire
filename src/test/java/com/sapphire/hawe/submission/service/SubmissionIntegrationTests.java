@@ -5,6 +5,7 @@ import com.sapphire.hawe.global.time.SeoulTime;
 import com.sapphire.hawe.group.dto.GroupCreateRequest;
 import com.sapphire.hawe.group.dto.MissionSlotRequest;
 import com.sapphire.hawe.group.service.GroupService;
+import com.sapphire.hawe.group.service.MembershipService;
 import com.sapphire.hawe.mission.service.MissionService;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class SubmissionIntegrationTests {
     @Autowired JdbcTemplate jdbc;
     @Autowired GroupService groups;
+    @Autowired MembershipService memberships;
     @Autowired MissionService missions;
     @Autowired SubmissionService submissions;
 
@@ -65,7 +67,9 @@ class SubmissionIntegrationTests {
                     () -> submissions.submit(userId, missionId, fields, new LinkedMultiValueMap<>()))
                     .errorCode().code());
         } finally {
-            if (groupId != null) groups.leaveGroup(userId, groupId, null);
+            if (groupId != null) memberships.leaveGroup(userId, groupId, null);
+            jdbc.update("DELETE FROM user_badges WHERE user_id = ?", userId);
+            jdbc.update("DELETE FROM notifications WHERE to_user_id = ? OR from_user_id = ?", userId, userId);
             jdbc.update("DELETE FROM users WHERE id = ?", userId);
         }
     }
@@ -99,8 +103,11 @@ class SubmissionIntegrationTests {
         } finally {
             if (groupId != null) {
                 jdbc.update("DELETE FROM group_members WHERE group_id = ? AND user_id = ?", groupId, member);
-                groups.leaveGroup(owner, groupId, null);
+                memberships.leaveGroup(owner, groupId, null);
             }
+            jdbc.update("DELETE FROM user_badges WHERE user_id IN (?, ?)", owner, member);
+            jdbc.update("DELETE FROM notifications WHERE to_user_id IN (?, ?) OR from_user_id IN (?, ?)",
+                    owner, member, owner, member);
             jdbc.update("DELETE FROM users WHERE id IN (?, ?)", owner, member);
         }
     }

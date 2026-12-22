@@ -148,6 +148,7 @@ struct GroupMemberDTO: Decodable {
     let hasGroupProfile: Bool?
     let submissionCountThisMonth: Int?
     let stampedToday: Bool?
+    let featuredBadge: FeaturedBadgeDTO?
 }
 
 struct CreateGroupRequestDTO: Encodable {

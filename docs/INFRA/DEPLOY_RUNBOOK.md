@@ -390,14 +390,17 @@ EC2를 다시 켜면 컨테이너는 자동으로 다시 뜬다(§3-1).
 | 1 | **LLM API 키 재발급 요청** | 한때 `.env.example`로 GitHub(비공개 레포)에 올라감. 새 키 받으면 PC·EC2 `.env`만 교체 후 api 재생성 |
 | 2 | ~~S3를 EC2에 연결~~ | 완료. EC2에 운영 측 IAM Role이 있어 액세스 키 불필요. 컨테이너에서도 확인(2026-11-09) |
 | 3 | 로컬 DB 초기화 | 팀원 V1 수정으로 로컬 테스트도 `checksum mismatch` → HeidiSQL에서 DROP/CREATE + GRANT |
-| 4 | ~~미션 프롬프트 파일 EC2에 올리기~~ | 해결. 프롬프트가 jar(이미지)에 포함됨 |
+| 4 | ~~미션 프롬프트 파일 EC2에 올리기~~ | 해결. 프롬프트를 저장소(`src/main/resources/prompts/`)에 넣어 jar(이미지)에 함께 들어간다(기본값 `classpath:prompts/...`) |
 | 5 | ~~systemd 등록~~ | 컨테이너(`restart: unless-stopped`)로 대체. 재부팅 자동 시작 확인(2026-11-10) |
-| 6 | 앱(iOS·Android)에 서버 주소 연결 | `http://3.38.34.23:8080`. Android 는 빌드 시 `HAWE_API_BASE_URL`, iOS 는 `ios/Config.xcconfig` 의 `API_BASE_URL`. HTTP라 iOS ATS 예외 / Android cleartext 허용 필요 |
+| 6 | ~~앱(iOS·Android)에 서버 주소 연결~~ | 완료. `http://3.38.34.23:8080`. iOS 는 `Config.xcconfig` 의 `API_BASE_URL` + ATS http 허용(`7f68013`), Android 는 빌드 때 `HAWE_API_BASE_URL`(또는 `-PhaweApiBaseUrl`). Cordova 앱은 폐기 |
 | 7 | ~~탄력적 IP~~ | 완료. `3.38.34.23` 을 EC2 에 연결(2026-11-17). EC2 에서 떼거나 서버를 지우면 IP 만 남아 과금되니 그때는 운영 측에 반납 요청 |
-| 8 | SNS 푸시 | Firebase 프로젝트 먼저 필요 |
-| 9 | 사진 제출 전체 흐름 확인 | 앱에서 사진 미션 제출 → S3 저장 → vision 판정 → 별이 점수 댓글 |
-| 10 | 예전 배포 파일 정리 | 컨테이너가 며칠 안정적이면 EC2 `~/vision-service`, `~/hawe-0.0.1-SNAPSHOT.jar`, systemd 서비스 파일 삭제 (롤백 수단이 사라짐) |
-| 11 | 자동 배포 나머지 | 이미지 빌드·push 는 Actions 로 자동화됨(§3-3 ①). 남은 것: CI 에서 테스트 실행(MariaDB 서비스 컨테이너 필요), EC2 자동 pull(탄력적 IP 는 해결, SSH 허용 범위 문제로 보류) |
-| 12 | GHCR 토큰 만료 관리 | push·pull 토큰 모두 90일. 만료 전에 새로 만들어 PC·EC2 에서 `docker login ghcr.io` |
+| 8 | SNS 푸시 | Firebase 프로젝트 먼저 필요 (미구현) |
+| 9 | ~~비전 서비스(사진 AI) 설치~~ | vision 컨테이너로 대체(§3). `HAWE_VISION_ENABLED=true`, `HAWE_VISION_BASE_URL=http://vision:8001` 은 `compose.prod.yaml` 에 있다 |
+| 10 | 사진 제출 전체 흐름 확인 | 앱에서 사진 미션 제출 → S3 저장 → vision 판정 → 별이 점수 댓글 |
+| 11 | 개발자 도구 막기 | `/api/dev/**` 는 인증 없이 열려 있다(`API_DESIGN.md` §11). `fix/dev-endpoint-gate` 브랜치에서 설정으로만 열리게 고침(머지 대기) |
+| 12 | 예전 배포 파일 정리 | 컨테이너가 며칠 안정적이면 EC2 `~/vision-service`, `~/hawe-0.0.1-SNAPSHOT.jar`, systemd 서비스 파일 삭제 (롤백 수단이 사라짐) |
+| 13 | 자동 배포 나머지 | 이미지 빌드·push 워크플로(§3-3 ①)는 구성만 됨 — main 머지 후 첫 실행 확인 필요(GHCR 패키지 Manage Actions access → Write 먼저). 남은 것: CI 에서 테스트 실행(MariaDB 서비스 컨테이너 필요), EC2 자동 pull(SSH 허용 범위 문제로 보류) |
+| 14 | GHCR 토큰 만료 관리 | push·pull 토큰 모두 90일(2027-02-08경 만료). 만료 전에 새로 만들어 PC·EC2 에서 `docker login ghcr.io` |
+| 15 | 사진 판정 Lambda 전환 | 함수 `hawe-vision`(ECR `hawe-vision-lambda:7d45d8a`, 실행 역할 `SafeRole-sgu-sapphire`, 3008MB) 생성·EC2 역할로 직접 호출 확인(2026-12-23, 웜 약 1초, 콜드 30초 이상 → 제한 시간 60초). 남은 것: `feat/vision-lambda` 머지, EC2 `.env` 에 `HAWE_VISION_LAMBDA_FUNCTION=hawe-vision` |
 
-> `docs/INFRA/AWS_SERVICES.md`는 초기 초안(MariaDB·Bedrock IAM 기준)이라 실제 구성과 다르다. 이 문서를 기준으로 본다.
+> 이 문서가 배포 구성의 기준이다(예전에 언급하던 초기 초안 `AWS_SERVICES.md` 는 저장소에 없다).
